@@ -24,3 +24,10 @@ data/external/
 
 # Kaggle upload bundle (scripts/pack_kaggle.py)
 dist/
+
+# Kaggle/Colab output bundles downloaded for local rescoring: large and regenerable.
+*-results*.zip
+*-results*/
+results (*)/
+result/
+result.zip

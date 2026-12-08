@@ -87,17 +87,39 @@ CAV-SFR sinh ứng viên theo SFR (BIRD: 32 + 32 mẫu, Spider: 8 + 8 mẫu) r�
 ![Bảng 1: EX trên BIRD dev, 64 mẫu mỗi câu](docs/images/bird_main.png)
 
 - Bỏ phiếu thường (SC) đạt 53.85 / 56.71 / 62.26. **CAV-SFR nâng lên 62.39 / 64.67 / 67.67** (tăng 8.54 / 7.96 / 5.41 điểm).
-- Đứng riêng, mỗi thành phần đều có ích: **CAV** đạt 60.76 / 63.30 / 67.34, **SFR** đạt 55.15 / 58.60 / 62.78. Kết hợp cả hai cho kết quả tốt nhất ở cả ba cỡ mô hình.
+- Đứng riêng, mỗi thành phần đều có ích: **CAV** đạt 60.76 / 63.30 / 67.34, **SFR** đạt 55.15 / 58.60 / 62.78. Kết hợp cả hai cho kết quả tốt nhất ở cả ba cỡ mô hình (phân tích chi tiết ở [mục 3.2](#32-ablation-study-bird-dev)).
 - So với pipeline **SC + CSC** của tác giả, CAV-SFR cao hơn cả bản tái lập trên cùng bộ mẫu (58.41 / 61.28 / 66.69) lẫn số liệu được công bố (59.52 / 62.19 / 67.08), dù **không dùng mô hình merge**.
 
-### 3.2 Kết quả theo độ khó (BIRD dev)
+### 3.2 Ablation study (BIRD dev)
+
+![Bảng 6: Ablation study trên BIRD dev](docs/images/bird_ablation.png)
+
+Bảng này tách riêng đóng góp của từng phương pháp:
+- **Khối trên** dùng 64 mẫu trên schema đầy đủ và thêm CAV vào bỏ phiếu đa số.
+- **Khối giữa** thay 32 mẫu sau bằng 32 mẫu sinh trên schema rút gọn (SFR), rồi thêm CAV để thành CAV-SFR. Hai hàng cuối của khối là hai cách chọn trọng số w khác.
+- **Oracle** là tỉ lệ câu hỏi có ít nhất một ứng viên đúng trong pool.
+
+Hàng in đậm là cấu hình mặc định của CAV-SFR, không phải kết quả tốt nhất của mỗi cột. Dấu "–" đánh dấu biến thể chưa chạy mô hình merge CSC.
+
+- **Hai phương pháp bổ trợ nhau.** Mỗi phương pháp đều tăng EX khi đứng riêng, và vẫn tăng khi đã có phương pháp kia. Trên nền SFR, CAV thêm 7.24 / 6.06 / 4.89 điểm. Trên nền CAV, SFR thêm 1.63 / 1.37 / 0.33 điểm.
+- **Trọng số w gần như không ảnh hưởng.**
+  - Với w = 2, CAV-SFR thay đổi nhiều nhất 0.19 điểm.
+  - Chọn w bằng cross-validation cho trung bình 62.43 / 64.49 / 67.45.
+  - Không cách nào tốt hơn w = 1 một cách ổn định, nên CAV-SFR giữ w = 1 và không cần tinh chỉnh.
+- **Mô hình merge CSC gần như không còn tác dụng sau CAV-SFR.**
+  - Đặt sau bỏ phiếu đa số, merge thêm 4.43–4.56 điểm.
+  - Đặt sau CAV-SFR, merge chỉ thay đổi +0.46 / +0.07 / −0.07 điểm. Không thay đổi nào có ý nghĩa thống kê (p = 0.065 / 1.0 / 1.0).
+  - Như vậy CAV-SFR đạt được mức cải thiện mà bước merge mang lại, mà không cần mô hình thứ hai.
+- **Bước chọn ứng viên vẫn là nút thắt.** SFR nâng oracle của pool ở cả ba mô hình (77.64 → 79.01, 80.51 → 81.36, 83.25 → 83.31). Dù vậy, biến thể tốt nhất không dùng merge vẫn thấp hơn oracle 15.6–16.7 điểm.
+
+### 3.3 Kết quả theo độ khó (BIRD dev)
 
 ![Bảng 4: EX theo độ khó, CSC so với CAV-SFR](docs/images/bird_by_difficulty.png)
 
 - CAV-SFR thắng CSC ở **cả 9 ô** (3 mức độ khó × 3 cỡ mô hình).
 - Mức tăng lớn nhất nằm ở câu **challenging** của các mô hình nhỏ: +8.28 điểm với 0.6B (38.62 → 46.90) và +7.59 điểm với 1.3B (40.00 → 47.59).
 
-### 3.3 So sánh với các mô hình đã công bố (BIRD dev)
+### 3.4 So sánh với các mô hình đã công bố (BIRD dev)
 
 ![Bảng 2: So sánh với các mô hình Text-to-SQL đã công bố](docs/images/bird_vs_published.png)
 
@@ -106,7 +128,7 @@ CAV-SFR sinh ứng viên theo SFR (BIRD: 32 + 32 mẫu, Spider: 8 + 8 mẫu) r�
 - Ngay cả bản 0.6B (62.39) cũng cao hơn DTS-SQL 7B (55.80) và CodeS 15B (58.47).
 - Các số liệu đã công bố khác nhau về mô hình nền, prompt và số mẫu, nên bảng này chỉ mang tính tham khảo.
 
-### 3.4 Spider dev
+### 3.5 Spider dev
 
 ![Bảng 5: EX trên Spider dev, 16 mẫu mỗi câu](docs/images/spider_dev.png)
 
@@ -290,6 +312,19 @@ Mỗi lần chấm ghi ra thư mục `--output`:
 - Dòng **"Vote CAV-3 + sinh 2 vòng 32+32 (w=1)"** ứng với *CAV-SFR*.
 
 Ví dụ với 1.5B, bạn sẽ thấy SC 62.26, CSC 66.69 và CAV-SFR 67.67 như ở [mục 3.1](#31-kết-quả-chính-trên-bird-dev).
+
+Bảng ablation ở [mục 3.2](#32-ablation-study-bird-dev) lấy từ bảng **"Mọi biến thể"** trong `results.md`. Cột *SC* ở đó ứng với cột SC của bảng, còn cột *CSC (mã tác giả)* ứng với cột +CSC:
+
+| Dòng trong `results.md` | Hàng trong bảng ablation |
+|---|---|
+| Bài báo: vote 64 mẫu | Majority vote |
+| CAV-3, 64 mẫu | + CAV |
+| Sinh 2 vòng (32+32), w=1 | SFR, majority vote |
+| Của tôi: CAV-3 + sinh 2 vòng (32+32), w=1 | + CAV (CAV-SFR, w = 1) |
+| CAV-3 + sinh 2 vòng (32+32), w=2 | with w = 2 |
+| CAV-3 + sinh 2 vòng (32+32), w=CV | with w by CV; khoảng 95% qua 200 lần chia fold nằm trong ngoặc vuông |
+
+Hai hàng Oracle nằm ở câu mở đầu của `results.md`: "Oracle 64 mẫu vòng 1" và "oracle 32+32 hai vòng".
 
 **Lưu ý khi so sánh**
 
