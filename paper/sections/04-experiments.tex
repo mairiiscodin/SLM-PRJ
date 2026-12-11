@@ -236,7 +236,7 @@ Total (1,534) & 58.41 & \best{62.39} & 61.28 & \best{64.67} & 66.69 & \best{67.6
 \end{table}
 
 \paragraph{Results on Spider.}
-Table~\ref{tab:spider} reports the results on Spider with 16 samples per question, both with the selection of each method alone (\emph{Selection only}) and with the CSC merge model applied afterwards (\emph{+ CSC}).
+Table~\ref{tab:spider} reports the results on Spider with 16 samples per question, both with the selection of each method alone (SC) and with the CSC merge model applied afterwards (+CSC).
 Unlike on BIRD, the differences are small and inconsistent.
 Without CSC, \ours{} is the best variant for the 1.5B model (81.24 with $w=1$ or $w=2$, 1.55 points above majority voting).
 \cav{} alone is the best for the 0.6B model (0.68 points above majority voting).
@@ -249,7 +249,7 @@ We therefore do not claim an improvement on Spider; Section~\ref{sec:flags} show
 
 \begin{table}[h]
   \caption{Execution accuracy (EX, \%) on the Spider development set with 16 samples per question.
-  Selection only: the query chosen by each method; + CSC: the CSC merge model applied afterwards.
+  SC: the query selected at the self-consistency stage, by majority voting for the SC baseline and by the corresponding method otherwise; +CSC: the CSC merge model applied afterwards.
   For \ours{}, each cell shows the highest EX over pruned-candidate vote weights $w=1$, $w=2$, and $w$ selected by five-fold cross-validation (Section~\ref{sec:ablation}, mean over 200 random splits for cross-validation).
   Within each model and column, the best score is in \textbf{bold} and the second-best is \protect\uline{underlined}.}
   \label{tab:spider}
@@ -264,7 +264,7 @@ We therefore do not claim an improvement on Spider; Section~\ref{sec:flags} show
     \multirow{2}{*}{Method} &
     \multicolumn{2}{c}{Dev EX (\%)} \\
     \cmidrule(lr){3-4}
-    & & Selection only & + CSC \\
+    & & SC & +CSC \\
     \midrule
     \multirow{4}{*}{SLM-SQL-0.6B}
       & SC baseline & 75.53 & 75.92 \\
