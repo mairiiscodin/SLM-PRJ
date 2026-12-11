@@ -1,0 +1,195 @@
+%% ============================================================
+%% figures/framework.tex — Hình tổng quan CAV-SFR (Fig.~\ref{fig:framework})
+%% Được \input bên trong figure* ở sections/03-method.tex.
+%% main.tex cần:  \usepackage{tikz}
+%%                \usetikzlibrary{positioning,arrows.meta,calc,backgrounds}
+%%
+%% Bố cục KHÔNG dùng toạ độ cố định nên ô nào dài chữ cũng không đè lên ô khác:
+%%   - Băng SFR là một \matrix 2 hàng x 5 cột: TikZ tự tính chiều cao hàng,
+%%     độ rộng cột. Muốn giãn thêm thì tăng column sep / row sep của \matrix.
+%%   - Hàng CAV xếp K2 -> K3 -> K4 bằng "right=... of"; K1 thẳng dưới PL.
+%%   - Ví dụ minh hoạ (TOY) và Final SQL (OUT) nằm dưới ô cao nhất (K2).
+%%   - Hai băng nền tự ôm theo nội dung (BBW/BBE = mép trái/phải của hình).
+%% Hình được \resizebox co về đúng \textwidth. Bề rộng tự nhiên ~14 cm nên chỉ
+%% co ~0.92: chữ thân 8pt -> ~7.4pt, tiêu đề băng 9pt -> ~8.3pt (Springer: >= ~8pt).
+%% Muốn chữ to hơn nữa: giảm text width các ô / column sep, KHÔNG tăng cỡ chữ.
+%% Chiều cao cũng phải giữ thấp: hình + caption cao quá ~0.75 trang thì LaTeX không
+%% đặt được ở đầu trang và đẩy hình xuống cuối bài (03-method.tex dùng [!t]).
+%% Ký hiệu khớp mục 3: S, S', C_1, C_2, C_1^exec, C^*, F, omega, w, G_k.
+%%   Băng trên (xanh) = SFR, bước 1-5: sinh tập ứng viên.
+%%   Băng dưới (cam)  = CAV, bước 6-9: chọn câu SQL cuối.
+%% Số liệu trong hình là cấu hình BIRD (N_1 = N_2 = 32, T = 0.8).
+%% Muốn sửa chữ: tìm theo tên nút
+%%   P1 M1 C1 E1 PR (hàng 1, trái -> phải), PL C2 M2 P2 (hàng 2),
+%%   K1 K2 K3 K4 (CAV), TOY (ví dụ minh hoạ), OUT (kết quả).
+%% Độ rộng chữ của từng ô là số trong fwbox=..., fwslm=..., fwcand=...
+%% Muốn đổi màu: sửa các \definecolor ngay bên dưới.
+%% ============================================================
+\definecolor{fwSfrFill}{RGB}{236,243,252}
+\definecolor{fwSfrLine}{RGB}{44,94,158}
+\definecolor{fwCavFill}{RGB}{253,244,232}
+\definecolor{fwCavLine}{RGB}{176,98,18}
+\definecolor{fwSlmFill}{RGB}{233,227,246}
+\definecolor{fwSlmLine}{RGB}{98,76,163}
+\definecolor{fwFlag}{RGB}{190,38,38}
+\definecolor{fwFlagFill}{RGB}{253,230,230}
+\definecolor{fwOk}{RGB}{28,128,58}
+%% Không ngắt chữ bằng gạch nối trong ô hẹp ("prun-ing", "ran-dom").
+\providecommand*{\fwnohyph}{\hyphenpenalty=10000\exhyphenpenalty=10000\relax}
+\providecommand*{\fwchip}[1]{{\setlength{\fboxsep}{1.5pt}\fcolorbox{fwFlag}{fwFlagFill}{\strut\textcolor{fwFlag}{#1}}}}
+\providecommand*{\fwgrp}[1]{{\setlength{\fboxsep}{2pt}\fcolorbox{black!45}{white}{#1}}}
+\tikzset{
+  fwbase/.style={font=\footnotesize\fwnohyph, align=center, inner sep=3pt,
+    rounded corners=2pt, line width=0.6pt},
+  fwbox/.style={fwbase, draw=black!60, fill=white, text width=#1,
+    minimum height=1.6cm},
+  fwslm/.style={fwbase, draw=fwSlmLine, fill=fwSlmFill, text width=#1,
+    minimum height=1.6cm},
+  fwcand/.style={fwbase, draw=black!60, fill=white, text width=#1,
+    minimum height=1.3cm},
+  fwstack/.style={draw=black!60, fill=white, line width=0.6pt,
+    rounded corners=2pt},
+  fwnum/.style={circle, fill=black!75, text=white, inner sep=0pt,
+    minimum size=12pt, font=\footnotesize\bfseries},
+  fwarr/.style={-{Stealth[length=5pt,width=4pt]}, line width=0.7pt,
+    draw=black!70},
+  fwnote/.style={font=\footnotesize\itshape, text=black!75, inner sep=2pt},
+  fwtitle/.style={anchor=north east, font=\small\bfseries,
+    inner sep=0pt},
+}
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[x=1cm, y=1cm]
+%% ================= SFR: sinh tập ứng viên (bước 1-5) =================
+%% Hàng 1 (trái -> phải): vòng 1 trên schema đầy đủ.
+%% Hàng 2 (phải -> trái): vòng 2 trên schema đã tỉa, rồi gộp vào Pool.
+%% Ô trống ở hàng 2 cột 2 là chỗ cho mũi tên "merge".
+\matrix[ampersand replacement=\&, column sep=0.45cm, row sep=0.95cm] (sfr) {
+  \node[fwbox=2.4cm] (P1)
+    {{\bfseries Round-1 prompt}\\[1pt]
+     question $q$, evidence $e$, full schema $\mathcal{S}$
+     (\texttt{CREATE TABLE}s + example values)};
+  \&
+  \node[fwslm=1.8cm] (M1)
+    {{\bfseries SLM $\mathcal{M}_\theta$}\\[1pt]
+     samples $N_1{=}32$ queries at $T{=}0.8$};
+  \&
+  \node[fwcand=1.5cm] (C1)
+    {{\small $\mathcal{C}_1$}\\[1pt] $N_1$ candidate queries};
+  \&
+  \node[fwbox=2.0cm] (E1)
+    {{\bfseries Execute on $\mathcal{D}$}\\[1pt]
+     keep $\mathcal{C}_1^{\text{exec}}$, the candidates that run};
+  \&
+  \node[fwbox=2.9cm] (PR)
+    {{\bfseries Schema pruning}\\ (Eq.~\eqref{eq:prune})\\[1pt]
+     keep the tables and columns used by $\mathcal{C}_1^{\text{exec}}$,
+     plus their primary and foreign keys;\\[1pt]
+     if no candidate runs or parses, $\mathcal{S}'=\mathcal{S}$};
+  \\
+  \node[fwbox=2.4cm, draw=fwSfrLine, line width=0.9pt] (PL)
+    {{\bfseries Candidate pool}\\[1pt]
+     $\mathcal{C}=\mathcal{C}_1\cup\mathcal{C}_2$, $N_1{+}N_2=64$ queries
+     (the baseline's budget);\\[1pt]
+     vote weight $\omega{=}1$ in $\mathcal{C}_1$, $\omega{=}w$ in $\mathcal{C}_2$};
+  \&
+  \&
+  \node[fwcand=1.5cm] (C2)
+    {{\small $\mathcal{C}_2$}\\[1pt] $N_2$ candidate queries};
+  \&
+  \node[fwslm=2.0cm] (M2)
+    {{\bfseries SLM $\mathcal{M}_\theta$}\\[1pt]
+     samples $N_2{=}32$ queries at $T{=}0.8$, new seed};
+  \&
+  \node[fwbox=2.9cm] (P2)
+    {{\bfseries Round-2 prompt}\\[1pt]
+     $q$, $e$, pruned schema $\mathcal{S}'$
+     (${\approx}21\%$ of the columns, no example values)};
+  \\
+};
+%% ---- Mũi tên SFR ----
+\draw[fwarr] (P1) -- (M1);
+\draw[fwarr] (M1) -- (C1);
+\draw[fwarr] ([xshift=3pt]C1.east) -- (E1);
+\draw[fwarr] (E1) -- (PR);
+\draw[fwarr] (PR) -- node[fwnote, left, align=right] {schema\\feedback} (P2);
+\draw[fwarr] (P2) -- (M2);
+\draw[fwarr] (M2) -- ([xshift=3pt]C2.east);
+\draw[fwarr] (C2) -- node[fwnote, above] {merge} (PL);
+%% C_1 cũng đi vào Pool: đường gấp khúc chạy giữa khe hai hàng (GAP).
+\coordinate (GAP) at ($(P1.center)!0.5!(PL.center)$);
+\draw[fwarr] (C1.south) -- (C1.south |- GAP)
+  -| node[fwnote, above, pos=0.25] {round-1 candidates are kept}
+  ([xshift=0.7cm]PL.north);
+%% ================= CAV: chọn câu cuối (bước 6-9) =================
+%% K2 (ô cao nhất) đặt trước; K1 thẳng dưới PL, K3/K4 nối tiếp bên phải.
+%% K2: mỗi cờ = chip + mô tả chạy tiếp trên cùng dòng (minipage canh trái),
+%% nên mỗi cờ chỉ ~2 dòng và K2 không cao vượt hẳn K1/K3/K4.
+\node[fwbase, draw=fwCavLine, line width=0.9pt, fill=white, text width=4.6cm,
+  anchor=north west] (K2) at ($(PL.center |- sfr.south)+(1.7cm,-1.45cm)$)
+  {{\bfseries Flag every candidate}\\ (Eqs.~\eqref{eq:deg}--\eqref{eq:join})\\[3pt]
+   \begin{minipage}{4.6cm}\raggedright
+   \fwchip{\flagdeg}\ the result is empty or all NULL\par\vspace{3pt}
+   \fwchip{\flagung}\ a compared string is absent from its column\par\vspace{3pt}
+   \fwchip{\flagjoin}\ two key columns joined without a declared foreign key
+   \end{minipage}\\[3pt]
+   $F=f_{\text{deg}}+f_{\text{ung}}+f_{\text{join}}$};
+\node[fwbox=2.4cm] (K1) at (PL.center |- K2.center)
+  {{\bfseries Execute \& cluster}\\[1pt]
+   run every $y_i\in\mathcal{C}$ on $\mathcal{D}$, drop the queries that fail, and group equal results into clusters $G_1,\dots,G_K$};
+\node[fwbox=2.2cm, right=0.4cm of K2] (K3)
+  {{\bfseries Keep $\mathcal{C}^{\star}$}\\ (Eq.~\eqref{eq:keep})\\[1pt]
+   the least-flagged candidates (smallest $F$);\\[1pt]
+   never empty, so a flag only demotes a candidate};
+\node[fwbox=2.2cm, right=0.4cm of K3] (K4)
+  {{\bfseries Weighted vote}\\ (Eq.~\eqref{eq:wvote})\\[1pt]
+   return a query from the cluster $G_k$ with the largest
+   $\sum_{y\in G_k\cap\mathcal{C}^{\star}}\omega(y)$};
+%% ---- Ví dụ minh hoạ: 5 ứng viên sai giống nhau bị gắn cờ, 3 ứng viên đúng ----
+%% Một ô duy nhất, chữ tự xuống dòng nên không thể đè lên OUT.
+%% TOY rộng 10.3 cm, mép phải còn cách OUT ~0.55 cm (OUT canh phải theo K4).
+%% Dòng cuối là hai \mbox: khoảng trắng không bị giãn; nếu thiếu chỗ thì tự
+%% xuống dòng tại \qquad.
+\node[fwbase, draw=black!40, dashed, fill=white, align=left, text width=10.3cm,
+  inner sep=5pt, anchor=north west] (TOY) at ($(K1.west |- K2.south)+(0,-0.45)$)
+  {{\bfseries Toy example:} eight executable candidates form two clusters.\\[3pt]
+   \fwgrp{$G_1$\enspace\textcolor{fwFlag}{\large$\bullet\,\bullet\,\bullet\,\bullet\,\bullet$}}\enspace
+   5 flagged queries ($F{=}1$), same wrong result\\[3pt]
+   \fwgrp{$G_2$\enspace\textcolor{fwOk}{\large$\bullet\,\bullet\,\bullet$}}\enspace
+   3 unflagged queries ($F{=}0$), correct result\\[3pt]
+   \mbox{\textbf{Majority vote}: $G_1$ wins 5 to 3 \textcolor{fwFlag}{$\boldsymbol{\times}$}}\qquad
+   \mbox{\textbf{\cav{}}: $\mathcal{C}^{\star}{=}G_2$, so $G_2$ wins 3 to 0 \textcolor{fwOk}{\checkmark}}};
+\node[fwbase, draw=fwOk, fill=white, line width=1pt, font=\small\bfseries,
+  text width=2.0cm, minimum height=0.8cm, anchor=east] (OUT) at (K4.east |- TOY.center)
+  {Final SQL $\hat{y}$};
+%% ---- Mũi tên CAV ----
+\draw[fwarr] (PL) -- (K1);
+\draw[fwarr] (K1) -- (K2);
+\draw[fwarr] (K2) -- (K3);
+\draw[fwarr] (K3) -- (K4);
+\draw[fwarr] (K4.south -| OUT.north) -- (OUT.north);
+%% ---- Số thứ tự bước (vòng tròn đen) ----
+\foreach \fwn/\fwk in {M1/1,E1/2,PR/3,M2/4,PL/5,K1/6,K2/7,K3/8,K4/9}
+  \node[fwnum] at (\fwn.north west) {\fwk};
+%% ---- Mép trái/phải của toàn bộ nội dung (để hai băng rộng bằng nhau) ----
+\coordinate (BBW) at (current bounding box.west);
+\coordinate (BBE) at (current bounding box.east);
+%% ---- Tiêu đề hai băng (căn phải, tránh mũi tên PL -> K1 ở bên trái) ----
+\node[fwtitle, anchor=south east, text=fwSfrLine] (sfrT)
+  at ($(BBE |- sfr.north)+(0,0.3)$)
+  {\sfrfull{} (\sfr{}): candidate generation \textmd{(Sec.~\ref{sec:sfr})}};
+\node[fwtitle, anchor=north east, text=fwCavLine] (cavT)
+  at ($(BBE |- sfr.south)+(0,-0.75)$)
+  {\cavfull{} (\cav{}): final-query selection \textmd{(Sec.~\ref{sec:cav})}};
+%% ---- Lớp nền: hai băng màu + "chồng giấy" sau C1, C2 ----
+\begin{scope}[on background layer]
+  \draw[draw=fwSfrLine, fill=fwSfrFill, line width=0.8pt, rounded corners=4pt]
+    ($(BBW |- sfrT.north)+(-0.25,0.2)$) rectangle ($(BBE |- sfr.south)+(0.25,-0.25)$);
+  \draw[draw=fwCavLine, fill=fwCavFill, line width=0.8pt, rounded corners=4pt]
+    ($(BBW |- sfr.south)+(-0.25,-0.55)$) rectangle ($(BBE |- TOY.south)+(0.25,-0.25)$);
+  \foreach \fwc in {C1,C2}
+    \foreach \fws in {3pt,1.5pt}
+      \draw[fwstack] ([xshift=\fws,yshift=\fws]\fwc.south west)
+        rectangle ([xshift=\fws,yshift=\fws]\fwc.north east);
+\end{scope}
+\end{tikzpicture}%
+}

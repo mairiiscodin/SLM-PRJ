@@ -1,0 +1,36 @@
+%% EX theo số mẫu N trên BIRD dev, sinh bởi mkfig.py từ pool chính của từng mô hình.
+%% N<64: trung bình 100 tập con ngẫu nhiên N/64 mẫu mỗi câu; độ lệch chuẩn lớn nhất 0.73.
+%% Chạy lại SQL cục bộ: tại N=64 khớp Bảng 1/5, trừ SC 0.6B = 53.78 (Bảng: 53.85, lệch 1 câu do timeout trên Kaggle).
+%% Cần trong main.tex: \usepackage{pgfplots} và \pgfplotsset{compat=1.18}.
+\begin{tikzpicture}
+\definecolor{m06}{RGB}{0,114,178}\definecolor{m13}{RGB}{213,94,0}\definecolor{m15}{RGB}{0,158,115}
+\begin{axis}[
+  width=0.85\columnwidth, height=0.52\columnwidth,
+  xmode=log, log basis x=2, xmin=3.4, xmax=75,
+  xtick={4,8,16,32,64}, xticklabels={4,8,16,32,64},
+  ymin=47, ymax=70,
+  xlabel={Samples per question ($N$)}, ylabel={EX (\%)},
+  grid=major, grid style={gray!20},
+  tick label style={font=\footnotesize}, label style={font=\footnotesize},
+  legend style={font=\scriptsize, at={(0.5,-0.3)}, anchor=north, legend columns=4, draw=none, /tikz/every even column/.append style={column sep=6pt}},
+  legend cell align=left,
+]
+\addplot[m06, thick, mark=*, mark size=1.5pt] coordinates {(4,52.43) (8,56.11) (16,58.47) (32,59.98) (64,60.76)};
+\addlegendentry{0.6B, \cav{}}
+\addplot[m06, thick, dashed, mark=o, mark size=1.5pt, mark options={solid}] coordinates {(4,48.67) (8,51.13) (16,52.40) (32,53.22) (64,53.78)};
+\addlegendentry{0.6B, SC}
+\addplot[m13, thick, mark=*, mark size=1.5pt] coordinates {(4,56.07) (8,59.14) (16,61.16) (32,62.45) (64,63.30)};
+\addlegendentry{1.3B, \cav{}}
+\addplot[m13, thick, dashed, mark=o, mark size=1.5pt, mark options={solid}] coordinates {(4,52.55) (8,54.64) (16,55.85) (32,56.56) (64,56.71)};
+\addlegendentry{1.3B, SC}
+\addplot[m15, thick, mark=*, mark size=1.5pt] coordinates {(4,61.52) (8,64.39) (16,66.01) (32,66.83) (64,67.34)};
+\addlegendentry{1.5B, \cav{}}
+\addplot[m15, thick, dashed, mark=o, mark size=1.5pt, mark options={solid}] coordinates {(4,58.04) (8,60.31) (16,61.45) (32,62.05) (64,62.26)};
+\addlegendentry{1.5B, SC}
+\addplot[m06, only marks, mark=star, mark size=3pt, thick, forget plot] coordinates {(64,62.39)};
+\addplot[m13, only marks, mark=star, mark size=3pt, thick, forget plot] coordinates {(64,64.67)};
+\addplot[m15, only marks, mark=star, mark size=3pt, thick, forget plot] coordinates {(64,67.67)};
+\addlegendimage{black, only marks, mark=star, mark size=3pt, thick}
+\addlegendentry{\ours{}, 32 + 32}
+\end{axis}
+\end{tikzpicture}

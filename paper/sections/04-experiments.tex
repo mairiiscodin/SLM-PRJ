@@ -1,0 +1,479 @@
+%% ============================================================
+%% 4. EXPERIMENTS AND RESULTS
+%% Theo hướng dẫn: 4.1 Settings (datasets, implementation, metric);
+%% 4.2 bảng so sánh, mô hình sắp từ thấp đến cao, \best{} / \second{};
+%% 4.3 ablation cho TỪNG phương pháp; ít nhất 1 kết quả định tính.
+%%
+%% Nguồn số liệu: reports/tong_hop_ket_qua_3_models.md
+%%   (BIRD dev 1534 câu, Spider dev 1034 câu, một seed mỗi model,
+%%    chấm theo evaluation.py của tác giả SLM-SQL).
+%% Hiệu số trong bài tính từ số câu đúng (vd. 1.3B CAV − vote = 101/1534 = 6.58),
+%%   nên có thể lệch 0.01 so với hiệu của hai số đã làm tròn.
+%% Bảng tab:flags: pool CHÍNH của 1.5B (BIRD 64 mẫu, vote 62.26; Spider 16 mẫu,
+%%   đủ 1034 câu, vote 79.69), chạy lại từng SQL và từng kiểm tra cục bộ.
+%%   Spider chấm theo luật Spider như scripts/spider_csc.py (khớp đúng Bảng 4).
+%%   77/1034 câu Spider có gold rỗng (49) hoặc chỉ 0/NULL (28); 677+2/679 ứng
+%%   viên đúng bị Degenerate và 249+246/499 bị Ungrounded nằm ở các câu này.
+%%   BIRD dev: 0/1534 gold rỗng, 1 gold chỉ 0/NULL (bird_518, bird_701 chạy 99 s, 596 s).
+%% Ví dụ định tính: đếm lại từ pool jsonl của 1.5B (vòng 1 = 32 mẫu đầu của
+%%   64 mẫu schema đầy đủ; vòng 2 = 32 mẫu schema tỉa). Cụm sai của bird_1139
+%%   có cùng hash kết quả xuất hiện ở 144 câu khác nhau → kết quả rỗng.
+%%   bird_863: vòng 2 đúng 22/32 (không phải 29/32 như ghi chú cũ).
+%% ============================================================
+\section{Experiments and Results}\label{sec:experiments}
+
+\providecommand{\sq}{\textquotesingle}
+
+\subsection{Experimental Settings}\label{sec:setup}
+
+\paragraph{Datasets.}
+We evaluate on two public cross-domain benchmarks and, as in the SLM-SQL study \citep{sheng2025slmsql}, report results on their development sets.
+BIRD \citep{li2023bird} contains large databases with noisy values from 37 professional domains.
+Its development set has 1,534 questions over 11 databases, labeled as simple (925), moderate (464), or challenging (145), and every question comes with a short external-knowledge statement, called the evidence.
+Spider \citep{yu2018spider} is the standard cross-domain benchmark; its development set has 1,034 questions over 20 databases, which are smaller and cleaner than those of BIRD and come without evidence.
+
+\paragraph{Baselines.}
+All methods start from the same released SLM-SQL checkpoints, so that the comparison isolates the inference procedure.
+We compare \ours{} with three baselines:
+(i) SLM-SQL with execution-based majority voting (self-consistency, SC) over the same candidates \citep{wang2023selfconsistency};
+(ii) SLM-SQL followed by the merge-revision step of CSC-SQL \citep{sheng2025cscsql}, which we run with the authors' code and their released merge models, CscSQL-Merge-Qwen2.5-Coder-0.5B-Instruct for the 0.6B and 1.3B models and CscSQL-Merge-Qwen2.5-Coder-1.5B-Instruct for the 1.5B model, drawing 8 merge samples from the two most-voted result clusters; and
+(iii) the SLM-SQL + CSC results reported by \citet{sheng2025slmsql}.
+Our reproduction of (ii) is 0.4 to 1.1 points below the reported numbers on BIRD.
+We list both, and we test significance only against our reproduction, for which per-question outcomes are available.
+
+\paragraph{Implementation details.}
+We use SLM-SQL-0.6B, SLM-SQL-1.3B, and SLM-SQL-1.5B, which \citet{sheng2025slmsql} trained from Qwen3-0.6B \citep{yang2025qwen3}, DeepSeek-Coder-1.3B-Instruct \citep{guo2024deepseekcoder}, and Qwen2.5-Coder-1.5B-Instruct \citep{hui2024qwen25coder}, respectively.
+Candidates are generated with vLLM \citep{kwon2023vllm} in FP16 with temperature $T=0.8$, top-$p$ of 1.0, at most 1,024 new tokens, and prompts truncated to 7,000 tokens.
+We use an OmniSQL-style prompt \citep{li2025omnisql}: it lists the \texttt{CREATE TABLE} statements with up to six example values per column, retrieved with BM25 \citep{robertson2009bm25}, followed by the evidence and the question, and the model writes its reasoning inside \texttt{<think>} tags and the final query inside \texttt{<answer>} tags.
+On BIRD, every question receives $N=64$ samples.
+Majority voting, CSC, and \cav{} use 64 samples drawn from the full schema with seed 42.
+\sfr{} reuses the first $N_1=32$ of these samples as its first round and draws $N_2=32$ samples from the pruned schema with seed $42+300{,}000$, so every method uses the same budget of 64 samples.
+On Spider, every question receives 16 samples, split into $8+8$ for \sfr{}.
+Queries are executed on SQLite with a 30-second timeout, and \cav{} parses candidates with the \texttt{sqlglot} library to resolve table aliases, literals, and join conditions.
+All runs use Kaggle with two NVIDIA T4 GPUs, each serving half of the questions, and each model is run once with a fixed seed; Section~\ref{sec:main-results} estimates the variability that remains.
+
+\paragraph{Evaluation metrics.}
+We report execution accuracy (EX), the percentage of questions for which the selected query returns the same result as the gold query.
+On BIRD we use the evaluation script of SLM-SQL: results are compared as sets of rows, two empty results count as a match, and a query that fails or exceeds the timeout counts as wrong.
+On Spider, we use the execution criterion of the test-suite evaluation \citep{zhong2020testsuite}: results are compared as multisets of rows up to a permutation of columns, and row order is taken into account when the gold query contains \texttt{ORDER BY}.
+We apply this criterion to the original development databases rather than to the distilled test suites, because every candidate is executed once on these databases and all selection methods compare the same cached results.
+A wrong query that happens to return the gold result on the original database is therefore counted as correct, so our Spider numbers may overestimate semantic accuracy \citep{zhong2020testsuite}; since all methods choose from the same candidates, this bias is not specific to any of them.
+The Spider numbers reported by \citet{sheng2025slmsql} were obtained with a different evaluation procedure and are therefore not directly comparable to ours.
+To test whether two methods differ on the same questions, we apply the exact McNemar test \citep{mcnemar1947} to the questions on which exactly one of the two methods is correct, with a two-sided significance level of 0.05.
+We also compute 95\% confidence intervals with a bootstrap over questions (10,000 resamples), both for a single EX value and for the difference between two methods evaluated on the same resampled questions.
+
+%% ------------------------------------------------------------
+\subsection{Main Results}\label{sec:main-results}
+
+\paragraph{Results on BIRD.}
+Table~\ref{tab:bird} reports the accuracy of all methods on BIRD, and Table~\ref{tab:mcnemar} gives the paired comparisons.
+\cav{} alone, which changes only how the same 64 candidates are voted on, improves majority voting by 6.91, 6.58, and 5.08 points for the 0.6B, 1.3B, and 1.5B models.
+For every model it turns far more answers from wrong to right than from right to wrong (110 versus 4, 105 versus 4, and 86 versus 8), so the checks seldom remove the correct cluster.
+\sfr{} with plain majority voting gains only 0.52 to 1.89 points, and the gain is significant for the two smaller models only: a better pool does not help when a repeated error still wins the vote.
+Combining the two methods gives the best result for every model, 62.39, 64.67, and 67.67 EX, which is 1.63, 1.37, and 0.33 points above \cav{} alone and 8.54, 7.95, and 5.41 points above majority voting.
+The two methods are therefore complementary: \sfr{} adds correct candidates to the pool, and \cav{} lets them win the vote.
+With \ours{}, the 0.6B model (62.39) is on par with the 1.5B model under majority voting (62.26).
+
+Against the merge-revision pipeline reproduced from the CSC-SQL code, \ours{} gains 3.98 and 3.39 points for the 0.6B and 1.3B models ($p<0.001$) and 0.98 points for the 1.5B model, a difference that is not statistically significant ($p=0.105$).
+It also exceeds the reported CSC results by 2.87, 2.48, and 0.59 points, without a merge model, that is, without a second model of 0.5B or 1.5B parameters and its extra generation pass.
+The advantage narrows as the model grows, in line with the smaller gain of \cav{} alone for the 1.5B model, which suggests that a stronger model repeats fewer of the errors that the checks detect.
+Because a stratified subset of 200 development questions was used while developing the method, we repeat the comparison on the remaining 1,334 questions (last row of Table~\ref{tab:mcnemar}); the conclusions do not change.
+
+\begin{table}[h]
+\caption{Execution accuracy (EX, \%) on the BIRD development set with 64 samples per question. The reported CSC row is taken from \citet{sheng2025slmsql}; all other rows are our runs with the same released SLM-SQL checkpoints. The best results are in \textbf{bold} and the second-best are \protect\uline{underlined}.}\label{tab:bird}
+\begin{tabular*}{\columnwidth}{@{\extracolsep\fill}lccc}
+\toprule
+Method & 0.6B & 1.3B & 1.5B \\
+\midrule
+SLM-SQL + SC & 53.85 & 56.71 & 62.26 \\
+SLM-SQL + SC + CSC (reproduced) & 58.41 & 61.28 & 66.69 \\
+SLM-SQL + SC + CSC (reported) \citep{sheng2025slmsql} & 59.52 & 62.19 & 67.08 \\
+\midrule
+SLM-SQL + \sfr{} (ours) & 55.15 & 58.60 & 62.78 \\
+SLM-SQL + \cav{} (ours) & \second{60.76} & \second{63.30} & \second{67.34} \\
+\textbf{SLM-SQL + \ours{} (ours)} & \best{62.39} & \best{64.67} & \best{67.67} \\
+\botrule
+\end{tabular*}
+\end{table}
+
+\paragraph{Comparison with published models.}
+Table~\ref{tab:sota} places these results among published text-to-SQL models on BIRD, using the numbers reported in the original papers as compiled by \citet{sheng2025slmsql}.
+These models differ in base model, prompt, and number of samples, so this comparison is indicative only.
+Among models with at most 1.5B parameters, \ours{} gives the best result at each size.
+With 1.5B parameters, it exceeds every listed model of 3B to 15B parameters except Arctic-Text2SQL-R1 \citep{yao2026arctic} (67.67 against 68.90), which trains a 7B model with reinforcement learning, and even the 0.6B model is more accurate than CodeS (15B) and DTS-SQL (7B).
+
+\paragraph{Variability.}
+Each model was sampled once, so we estimate the variability of these results in two ways.
+First, the bootstrap interval of a single EX value spans about $\pm 2.4$ points, for example [65.38, 69.95] for \ours{} with the 1.5B model.
+The paired intervals in Table~\ref{tab:mcnemar} are much narrower, because both methods are evaluated on the same questions, and they exclude zero for every comparison except \sfr{} against majority voting and \ours{} against CSC for the 1.5B model, in agreement with the McNemar tests.
+Second, to estimate the effect of the sampling seed without new runs, we split the 64 full-schema samples of the 1.5B model at random into two disjoint halves of 32 samples, 50 times, and treat each half as a separate run.
+Across these runs, EX has a standard deviation of 0.39 points for majority voting and 0.35 points for \cav{}, and the gain of \cav{} over majority voting ranges from 3.59 to 5.54 points, with a mean of 4.77.
+The differences between \cav{} and majority voting on BIRD are thus much larger than the variation due to sampling.
+
+%% Bảng so sánh với các mô hình đã công bố (từ Hình 11 / output/publication_table/
+%%   slm_sql_birddev_results.csv). Số của người khác lấy từ bảng tổng hợp trong bài
+%%   SLM-SQL; dòng "ours" dùng cấu hình mặc định w=1, KHÔNG có CSC (khớp tab:bird).
+%%   Bỏ 0.5B (chưa chạy BIRD 0.5B) và Llama-1B (không dùng trong bài).
+\begin{table}[t]
+  \caption{Comparison with published text-to-SQL models on the BIRD development set (EX, \%). Except for \ours{}, all numbers are reported results as compiled by \citet{sheng2025slmsql}; the models differ in base model, prompt, and number of samples, so the numbers are given for reference only. Within each block, methods are listed in increasing order of EX. For each model size in the lower block, the best result is in \textbf{bold}.}
+  \label{tab:sota}
+  \centering
+  \begingroup
+  \fontsize{8}{9.4}\selectfont
+  \setlength{\tabcolsep}{5pt}
+  \setlength{\aboverulesep}{2pt}
+  \setlength{\belowrulesep}{2.4pt}
+  \newcommand{\tableTwoMethod}[3][l]{%
+    \begin{tabular}{@{}#1@{}}
+      #2 \\
+      \citep{#3}
+    \end{tabular}%
+  }
+  \begin{tabular}{lccc}
+    \toprule
+    \multicolumn{1}{l}{\makebox[105pt][l]{Method}} &
+    \makebox[133pt]{Base model} & \makebox[24pt]{Size} &
+    \makebox[26pt]{\begin{tabular}[c]{@{}c@{}}Dev \\ EX(\%)\end{tabular}} \\
+    \midrule
+    \multicolumn{4}{l}{\textit{Models with 3B parameters or more}} \\
+    \addlinespace[1.2pt]
+    \tableTwoMethod{DTS-SQL}{pourreza2024dtssql}
+      & DeepSeek-7B & 7B & 55.80 \\
+    \tableTwoMethod{CodeS}{li2024codes}
+      & StarCoder & 15B & 58.47 \\
+    \tableTwoMethod{CSC-SQL}{sheng2025cscsql}
+      & \begin{tabular}[c]{@{}c@{}}XiYanSQL-QwenCoder \\ -3B-2502\end{tabular}
+      & 3B & 65.28 \\
+    \tableTwoMethod{OmniSQL}{li2025omnisql}
+      & Qwen2.5-Coder-7B-Instruct & 7B & 66.10 \\
+    \tableTwoMethod{SQL-R1}{ma2025sqlr1}
+      & Qwen2.5-Coder-7B-Instruct & 7B & 66.60 \\
+    \tableTwoMethod{Arctic-Text2SQL-R1}{yao2026arctic}
+      & OmniSQL-7B & 7B & 68.90 \\
+    \midrule
+    \multicolumn{4}{l}{\textit{Models with at most 1.5B parameters}} \\
+    \addlinespace[1.2pt]
+    \tableTwoMethod{Qwen2.5-Coder}{hui2024qwen25coder}
+      & Qwen2.5-Coder-1.5B-Instruct & 1.5B & 28.40 \\
+    \tableTwoMethod{Prem-1B-SQL}{premai2024prem1bsql}
+      & DeepSeek-Coder-1.3B-Instruct & 1.3B & 46.00 \\
+    \multicolumn{1}{l}{%
+      \multirow{3}{*}{\tableTwoMethod{SLM-SQL + SC + CSC}{sheng2025slmsql}}}
+      & Qwen3-0.6B & 0.6B & 59.52 \\
+      & DeepSeek-Coder-1.3B-Instruct & 1.3B & 62.19 \\
+      & Qwen2.5-Coder-1.5B-Instruct & 1.5B & 67.08 \\
+    \specialrule{0.3pt}{2pt}{2pt}
+    \multicolumn{1}{l}{\multirow{3}{*}{\textbf{SLM-SQL + \ours{} (ours)}}}
+      & Qwen3-0.6B & 0.6B & \best{62.39} \\
+      & DeepSeek-Coder-1.3B-Instruct & 1.3B & \best{64.67} \\
+      & Qwen2.5-Coder-1.5B-Instruct & 1.5B & \best{67.67} \\
+    \bottomrule
+  \end{tabular}
+  \par
+  \endgroup
+
+\end{table}
+
+
+
+
+\begin{table}[t]
+\caption{Paired comparisons on the BIRD development set. $\Delta$ is the difference in EX points, CI its bootstrap 95\% confidence interval, L/W the number of questions that the first method loses and wins against the second, and $p$ the $p$-value of the exact McNemar test. SC denotes majority voting and CSC the reproduced merge-revision pipeline. The last block excludes the 200 questions used during development (1,334 questions).}\label{tab:mcnemar}
+\footnotesize
+\begin{tabular*}{\columnwidth}{@{\extracolsep\fill}llcccc}
+\toprule
+Comparison & Model & $\Delta$ & 95\% CI & L/W & $p$ \\
+\midrule
+\multirow{3}{*}{\cav{} vs.\ SC}
+  & 0.6B & $+6.91$ & $[5.61,\,8.28]$  & 4/110 & ${<}0.001$ \\
+  & 1.3B & $+6.58$ & $[5.35,\,7.89]$  & 4/105 & ${<}0.001$ \\
+  & 1.5B & $+5.08$ & $[3.91,\,6.32]$  & 8/86  & ${<}0.001$ \\
+\midrule
+\multirow{3}{*}{\sfr{} vs.\ SC}
+  & 0.6B & $+1.30$ & $[0.26,\,2.35]$  & 23/43 & $0.019$ \\
+  & 1.3B & $+1.89$ & $[0.78,\,3.00]$  & 21/50 & $0.001$ \\
+  & 1.5B & $+0.52$ & $[-0.52,\,1.56]$ & 29/37 & $0.389$ \\
+\midrule
+\multirow{3}{*}{\ours{} vs.\ SC}
+  & 0.6B & $+8.54$ & $[6.98,\,10.10]$ & 17/148 & ${<}0.001$ \\
+  & 1.3B & $+7.95$ & $[6.45,\,9.52]$  & 15/137 & ${<}0.001$ \\
+  & 1.5B & $+5.41$ & $[4.04,\,6.84]$  & 22/105 & ${<}0.001$ \\
+\midrule
+\multirow{3}{*}{\ours{} vs.\ CSC}
+  & 0.6B & $+3.98$ & $[2.61,\,5.28]$  & 26/87 & ${<}0.001$ \\
+  & 1.3B & $+3.39$ & $[2.15,\,4.63]$  & 21/73 & ${<}0.001$ \\
+  & 1.5B & $+0.98$ & $[-0.13,\,2.09]$ & 30/45 & $0.105$ \\
+\midrule
+\multicolumn{6}{@{}l}{\textit{Held-out questions only (1,334)}} \\
+\multirow{3}{*}{\ours{} vs.\ CSC}
+  & 0.6B & $+3.82$ & $[2.40,\,5.32]$  & 24/75 & ${<}0.001$ \\
+  & 1.3B & $+3.37$ & $[2.02,\,4.72]$  & 19/64 & ${<}0.001$ \\
+  & 1.5B & $+0.90$ & $[-0.30,\,2.02]$ & 26/38 & $0.169$ \\
+\botrule
+\end{tabular*}
+\end{table}
+
+\paragraph{Results by difficulty.}
+Table~\ref{tab:difficulty} breaks down the comparison with CSC by difficulty level.
+For all three models the largest gain is on challenging questions (8.28, 7.59, and 1.38 points), and for the two smaller models the gain on moderate questions (4.31 and 4.95 points) is also larger than on simple ones.
+Challenging questions involve more joins and more filter values, which are exactly where a repeated wrong key or a misspelled value can win the vote and where the checks of \cav{} apply.
+
+\begin{table}[t]
+\caption{EX (\%) on BIRD dev by difficulty level for the reproduced SLM-SQL + SC + CSC pipeline (CSC) and \ours{}. The number of questions is given in parentheses. The better result of each pair is in \textbf{bold}.}\label{tab:difficulty}
+\begin{tabular*}{\columnwidth}{@{\extracolsep\fill}lcccccc}
+\toprule
+& \multicolumn{2}{c}{0.6B} & \multicolumn{2}{c}{1.3B} & \multicolumn{2}{c}{1.5B} \\
+\cmidrule{2-3}\cmidrule{4-5}\cmidrule{6-7}
+Difficulty & CSC & \ours{} & CSC & \ours{} & CSC & \ours{} \\
+\midrule
+Simple (925) & 66.27 & \best{69.41} & 69.19 & \best{71.14} & 73.30 & \best{74.27} \\
+Moderate (464) & 48.92 & \best{53.23} & 52.16 & \best{57.11} & 59.70 & \best{60.56} \\
+Challenging (145) & 38.62 & \best{46.90} & 40.00 & \best{47.59} & 46.90 & \best{48.28} \\
+\midrule
+Total (1,534) & 58.41 & \best{62.39} & 61.28 & \best{64.67} & 66.69 & \best{67.67} \\
+\botrule
+\end{tabular*}
+\end{table}
+
+\paragraph{Results on Spider.}
+Table~\ref{tab:spider} reports the results on Spider with 16 samples per question, both with the selection of each method alone (SC) and with the CSC merge model applied afterwards (+CSC).
+Unlike on BIRD, the differences are small and inconsistent.
+Without CSC, \ours{} is the best variant for the 1.5B model (81.24 with $w=1$ or $w=2$, 1.55 points above majority voting).
+\cav{} alone is the best for the 0.6B model (0.68 points above majority voting).
+For the 1.3B model, only \sfr{} improves on majority voting, while \cav{} lowers it by 0.29 points.
+As on BIRD, the vote weight of the second round matters little: $w=2$ or $w$ selected by cross-validation changes \ours{} by at most 0.32 points.
+All changes stay within 1.6 points, that is, about 16 of the 1,034 questions, and applying the merge model afterwards changes any evaluated variant by at most 1.2 points.
+These changes are of the same size as the variation due to sampling.
+When the 16 samples of the 1.5B model are split into two halves of 8 as on BIRD, EX has a standard deviation of 0.8 points for both majority voting and \cav{}, and the gain of \cav{} ranges from $-0.19$ to 1.45 points.
+We therefore do not claim an improvement on Spider; Section~\ref{sec:flags} shows that two of the three checks are much less precise on this benchmark.
+
+\begin{table}[h]
+  \caption{Execution accuracy (EX, \%) on the Spider development set with 16 samples per question.
+  SC: the query selected at the self-consistency stage, by majority voting for the SC baseline and by the corresponding method otherwise; +CSC: the CSC merge model applied afterwards.
+  For \ours{}, each cell shows the highest EX over pruned-candidate vote weights $w=1$, $w=2$, and $w$ selected by five-fold cross-validation (Section~\ref{sec:ablation}, mean over 200 random splits for cross-validation).
+  Within each model and column, the best score is in \textbf{bold} and the second-best is \protect\uline{underlined}.}
+  \label{tab:spider}
+  \centering
+  \begingroup
+  \small
+  \setlength{\tabcolsep}{6pt}
+  \renewcommand{\arraystretch}{1.09}
+  \begin{tabular}{llcc}
+    \toprule
+    \multirow{2}{*}{Model} &
+    \multirow{2}{*}{Method} &
+    \multicolumn{2}{c}{Dev EX (\%)} \\
+    \cmidrule(lr){3-4}
+    & & SC & +CSC \\
+    \midrule
+    \multirow{4}{*}{SLM-SQL-0.6B}
+      & SC baseline & 75.53 & 75.92 \\
+      & \cav{}         & \best{76.21} & \best{76.31} \\
+      & \sfr{}         & 75.24 & 75.24 \\
+      & \ours{}     & \second{75.93} & \second{76.12} \\
+    \midrule
+    \multirow{4}{*}{SLM-SQL-1.3B}
+      & SC baseline & \second{78.82} & 78.05 \\
+      & \cav{}         & 78.53 & \second{78.43} \\
+      & \sfr{}         & \best{79.50} & 78.34 \\
+      & \ours{}     & 78.53 & \best{78.53} \\
+    \midrule
+    \multirow{4}{*}{SLM-SQL-1.5B}
+      & SC baseline & 79.69 & 80.17 \\
+      & \cav{}         & 80.37 & 80.37 \\
+      & \sfr{}         & \second{81.14} & \second{80.46} \\
+      & \ours{}     & \best{81.24} & \best{81.33} \\
+    \bottomrule
+  \end{tabular}
+  \par
+  \endgroup
+
+\end{table}
+
+
+%% ------------------------------------------------------------
+\subsection{Ablation Study}\label{sec:ablation}
+
+Table~\ref{tab:ablation} isolates the contribution of each method on BIRD for all three models.
+The first row is \ours{} with its default configuration, and each following row changes one part of it: the vote weight $w$, the CSC merge model added after the selection, or the removal of \sfr{} (64 full-schema samples), of \cav{} (majority voting), or of both, which gives majority voting as in SLM-SQL.
+Each method improves on its own, and each still adds accuracy when the other is present: \cav{} adds 7.24, 6.06, and 4.89 points on top of \sfr{}, and \sfr{} adds 1.63, 1.37, and 0.33 points on top of \cav{}.
+
+\paragraph{Weight of the second round.}
+Giving the pruned-schema candidates twice the weight of the full-schema ones ($w=2$) changes the accuracy of \ours{} by at most 0.20 points.
+We also select $w$ from $\{0.5, 0.75, 1, 1.5, 2\}$ by five-fold cross-validation: $w$ is chosen on four folds and evaluated on the fifth, and the random split into folds is repeated 200 times.
+This gives a mean of 62.43, 64.49, and 67.45 EX, with 95\% ranges of [62.19, 62.52], [64.28, 64.60], and [67.28, 67.60] over the repetitions.
+Neither alternative is reliably better than $w=1$, so we keep this tuning-free choice.
+
+\paragraph{Interaction with the merge model.}
+The CSC merge model adds 4.43 to 4.56 points on top of majority voting, but only $+0.46$, $+0.07$, and $-0.07$ points on top of \ours{}, and none of these changes is significant ($p=0.065$, $1.0$, and $1.0$).
+\ours{} thus obtains, without a second model, the improvement that the merge step brings to majority voting.
+
+\paragraph{Remaining gap.}
+The last two rows give the oracle accuracy, the share of questions with at least one correct candidate in the pool.
+\ours{} stays 15.6 to 16.7 points below the oracle of its 32 + 32 pool, and \cav{} stays 15.9 to 17.2 points below the oracle of the 64 full-schema pool, so candidate selection remains the main bottleneck for SLMs.
+
+\paragraph{Number of samples.}
+Figure~\ref{fig:ex-vs-n} shows how EX depends on the number of samples per question.
+For $N<64$, we keep a random subset of $N$ of the 64 full-schema samples in generation order and average over 100 such subsets, so no new samples are generated; the standard deviation over the subsets is at most 0.73 points.
+\cav{} improves on majority voting at every $N$ for all three models, and the improvement grows with $N$: it is 3.5 to 3.8 points at $N=4$ and 5.1 to 6.9 points at $N=64$.
+With only 8 samples, \cav{} is already more accurate than majority voting with 64 samples for every model (56.11, 59.14, and 64.39 against 53.85, 56.71, and 62.26).
+From 16 to 64 samples, majority voting gains only 0.8 to 1.5 points, whereas the oracle gains 6.2 to 7.9 points: the additional samples bring correct candidates for more questions, but these candidates are usually outvoted.
+\cav{} selects more of them and gains 1.3 to 2.3 points over the same range.
+
+\begin{table}[!htb]
+\caption{Ablation study of \ours{} on the BIRD development set. Each row removes or changes one part of \ours{} ($w=1$, 32 full-schema and 32 pruned-schema samples per question), and $\Delta$EX is its difference from \ours{} in EX points. ``w/o \sfr{}'' uses 64 full-schema samples, $w$ is the vote weight of the pruned-schema candidates (Eq.~\ref{eq:wvote}), CV denotes $w$ selected by five-fold cross-validation (mean over 200 random splits), and ``+ CSC'' applies the CSC merge model after the selection. The oracle counts a question as correct if any candidate in the pool is correct.}\label{tab:ablation}
+\small
+\begin{tabular*}{\textwidth}{@{\extracolsep\fill}lcccccc}
+\toprule
+ & \multicolumn{2}{c}{0.6B} & \multicolumn{2}{c}{1.3B} & \multicolumn{2}{c}{1.5B} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}
+Method & EX & $\Delta$EX & EX & $\Delta$EX & EX & $\Delta$EX \\
+\midrule
+\ours{} ($w=1$) & \best{62.39} & -- & \best{64.67} & -- & \best{67.67} & -- \\
+\quad with $w=2$ & 62.58 & $+0.20$ & 64.60 & $-0.07$ & 67.73 & $+0.07$ \\
+\quad with $w$ by CV & 62.43 & $+0.04$ & 64.49 & $-0.18$ & 67.45 & $-0.22$ \\
+\quad + CSC & 62.84 & $+0.46$ & 64.73 & $+0.07$ & 67.60 & $-0.07$ \\
+\midrule
+\quad w/o \sfr{} & 60.76 & $-1.63$ & 63.30 & $-1.37$ & 67.34 & $-0.33$ \\
+\quad w/o \cav{} & 55.15 & $-7.24$ & 58.60 & $-6.06$ & 62.78 & $-4.89$ \\
+\quad w/o \cav{} and \sfr{} & 53.85 & $-8.54$ & 56.71 & $-7.95$ & 62.26 & $-5.41$ \\
+\quad w/o \cav{} and \sfr{}, + CSC & 58.41 & $-3.98$ & 61.28 & $-3.39$ & 66.69 & $-0.98$ \\
+\midrule
+Oracle, 64 full-schema & 77.64 & $+15.25$ & 80.51 & $+15.84$ & 83.25 & $+15.58$ \\
+Oracle, 32 + 32 & 79.01 & $+16.62$ & 81.36 & $+16.69$ & 83.31 & $+15.65$ \\
+\botrule
+\end{tabular*}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\input{figures/ex-vs-n}
+\caption{EX on the BIRD development set against the number of samples per question $N$, for majority voting (SC, dashed) and \cav{} (solid). For $N<64$, each point is the mean over 100 random subsets of the 64 full-schema samples; the standard deviation over the subsets is at most 0.73 points. Stars mark \ours{}, which uses 32 full-schema and 32 pruned-schema samples. Because the candidates were re-executed for this figure, the values at $N=64$ may differ from Table~\ref{tab:ablation} by at most one question (0.07 points).}\label{fig:ex-vs-n}
+\end{figure}
+
+%% ------------------------------------------------------------
+\subsection{Analysis of the Consistency Checks}\label{sec:flags}
+
+To study each check in isolation, we use the candidate pools of SLM-SQL-1.5B from the main results: the 64 full-schema samples of each of the 1,534 BIRD development questions, on which majority voting reaches 62.26 EX (Table~\ref{tab:bird}), and the 16 samples of each of the 1,034 Spider development questions, on which it reaches 79.69 EX (Table~\ref{tab:spider}).
+Table~\ref{tab:flags} reports, for each check, the share of candidates it flags, its precision (the share of flagged candidates that are wrong), the share of wrong and of correct candidates it flags, and the accuracy of \cav{} when only this check is used.
+The last row uses all three checks, that is, it flags a candidate when at least one check fires, and its EX is that of \cav{} in Tables~\ref{tab:bird} and~\ref{tab:spider}.
+
+On BIRD, the three checks are precise: 99.3\%, 97.2\%, and 83.6\% of the flagged candidates are wrong.
+Each of them flags 14\% to 24\% of the wrong candidates but at most 2.2\% of the correct ones, so they rarely remove a correct answer from the vote.
+Used alone, \flagdeg{}, \flagung{}, and \flagjoin{} raise majority voting by 4.4, 2.3, and 1.3 points, and together by 5.1 points, more than any single check.
+Together they flag 37.3\% of the wrong candidates, far more than the 24.0\% of the best single check, so the checks detect largely different errors.
+
+On Spider, \flagjoin{} remains precise (95.4\%), but \flagdeg{} (48.0\%) and \flagung{} (43.2\%) are not: they flag 5.5\% and 4.0\% of the correct candidates.
+These false alarms come from a small group of questions.
+For 77 of the 1,034 Spider questions (7.4\%), the gold query returns an empty result or only zeros and NULLs, often because the question asks about a value that does not occur in the small database, such as the number of flights from an airport that is not listed.
+A candidate that follows such a question faithfully returns the same degenerate result, or uses the missing value as a literal, and is flagged.
+All 679 correct candidates flagged by \flagdeg{} and 495 of the 499 flagged by \flagung{} belong to these 77 questions.
+On BIRD, by contrast, no gold query returns an empty result and only one returns only zeros and NULLs, so the same checks seldom flag a correct candidate.
+On Spider, \cav{} thus removes correct candidates from a few questions while it removes wrong candidates from others, which explains the small and inconsistent changes in Table~\ref{tab:spider}.
+
+\begin{table}[t]
+\setlength{\tabcolsep}{4pt}% 11 cột: thu khoảng cách để bảng nằm gọn trong lề
+\caption{Behavior of each check on the candidate pools of SLM-SQL-1.5B, in percent: 64 samples for each of the 1,534 BIRD development questions and 16 samples for each of the 1,034 Spider development questions (majority voting: 62.26 and 79.69 EX). Flagged: share of all candidates that the check flags; Prec.: share of flagged candidates that are wrong; Wrong and Correct: share of wrong and of correct candidates that the check flags; EX: accuracy of \cav{} when it uses only this check.}\label{tab:flags}
+\begin{tabular*}{\textwidth}{@{\extracolsep\fill}lcccccccccc}
+\toprule
+& \multicolumn{5}{c}{BIRD} & \multicolumn{5}{c}{Spider} \\
+\cmidrule{2-6}\cmidrule{7-11}
+Check & Flagged & Prec. & Wrong & Correct & EX & Flagged & Prec. & Wrong & Correct & EX \\
+\midrule
+\flagdeg{} & 10.2 & 99.3 & 24.0 & 0.1 & 66.62 & 8.1 & 48.0 & 17.0 & 5.5 & 79.88 \\
+\flagung{} & 6.1 & 97.2 & 14.0 & 0.3 & 64.60 & 5.5 & 43.2 & 10.3 & 4.0 & 80.46 \\
+\flagjoin{} & 7.8 & 83.6 & 15.4 & 2.2 & 63.56 & 2.0 & 95.4 & 8.5 & 0.1 & 79.98 \\
+\midrule
+All three (\cav{}) & 17.3 & 91.2 & 37.3 & 2.6 & 67.34 & 11.7 & 49.9 & 25.5 & 7.6 & 80.37 \\
+\botrule
+\end{tabular*}
+\end{table}
+
+%% ------------------------------------------------------------
+\subsection{Analysis of Schema-Feedback Regeneration}\label{sec:sfr-analysis}
+
+For SLM-SQL-1.5B on BIRD, the pruned schema keeps on average 21\% of the columns of the full schema, and the second-round prompt is about 34\% as long as the first-round prompt.
+The pruned schema still contains every column used by the gold query for 91.8\% of the questions.
+On the shorter prompt, the model is more accurate: 54.1\% of the second-round samples are correct, against 51.3\% of the first-round samples.
+Replacing half of the full-schema samples with pruned-schema samples also raises the oracle accuracy of the pool for every model (Table~\ref{tab:ablation}), from 77.64 to 79.01, from 80.51 to 81.36, and from 83.25 to 83.31.
+For the 8.2\% of questions whose pruned schema misses a needed column, the 32 first-round candidates, generated from the full schema, remain in the pool, so these questions can still be answered.
+The gain in per-sample accuracy is moderate, which is why \sfr{} brings most of its benefit when \cav{} prevents the remaining repeated errors from winning the vote.
+
+%% ------------------------------------------------------------
+\subsection{Qualitative Analysis}\label{sec:qualitative}
+
+Table~\ref{tab:case} presents three questions from BIRD dev, answered by SLM-SQL-1.5B; for each, it shows the two most important result clusters in the final pool of \ours{}.
+
+In case (a), the evidence states that the league is stored as \texttt{\sq Belgium Jupiler League\sq}, yet the largest cluster, with 50 votes, consists of queries that return no rows.
+In 48 of them the model copies the wording of the question and filters on \texttt{\sq Belgian Jupiler League\sq}, and the other two use the correct name but compare the date with an exact equality, which matches no stored timestamp.
+Majority voting selects this empty result.
+\cav{} flags all 50 candidates as \flagdeg{}, and the 48 that use the wrong name also as \flagung{}, because their literal does not occur in \texttt{League.name}; it then selects the unflagged 14-vote cluster, which is correct.
+
+In case (b), 34 candidates join \texttt{client.client\_id} directly with \texttt{card.disp\_id}.
+Both are key columns, but no foreign key links them, since a card belongs to a disposition, which in turn belongs to a client.
+\cav{} flags them as \flagjoin{} and selects the 15-vote cluster that joins through the \texttt{disp} table, as the gold query does.
+This case also shows the effect of \sfr{}: only 2 of the 32 first-round candidates are correct, against 13 of the 32 second-round candidates.
+
+Case (c) illustrates \sfr{}.
+On the full schema, only 6 of the 32 first-round candidates return the season URL, while 24 return the year itself, a mistake that \cav{} cannot detect because the query is consistent with the database.
+%% Đã đối chiếu bird_863 với log 1.5B: nửa đầu 6/32 đúng, nửa sau 0/32 (31 trả về năm); nếu 6 mẫu đúng
+%% nằm ngẫu nhiên trong 64 thì xác suất rơi hết vào nửa đầu là C(32,6)/C(64,6) ≈ 1.2%.
+The other 32 full-schema samples contain no correct candidate, and 31 of them also return the year, so over all 64 full-schema samples majority voting selects the wrong cluster as well, with 55 votes against 6.
+The pruned schema keeps only 11 columns, including \texttt{seasons.url}, and 22 of the 32 second-round candidates are correct.
+The merged pool then gives 28 votes to the correct result and 24 to the wrong one, so \ours{} answers correctly.
+
+\begin{table*}[t]
+\caption{Case studies on BIRD dev with SLM-SQL-1.5B. Votes count the candidates of the \ours{} pool (32 full-schema and 32 pruned-schema samples) in each result cluster; for case (c) they are split into first-round and second-round candidates. SQL is abbreviated, and the last column states whether the cluster matches the gold result.}\label{tab:case}
+\small
+\begin{tabular*}{\textwidth}{@{\extracolsep\fill}p{0.58\textwidth}cp{0.14\textwidth}c}
+\toprule
+Representative SQL of the cluster & Votes & Flags & Correct \\
+\midrule
+\multicolumn{4}{p{0.95\textwidth}}{\textit{(a) bird\_1139, challenging.} What was the final score for the match on September 24, 2008, in the Belgian Jupiler League between the home team and the away team? \textit{Evidence:} \ldots{} in the Belgian Jupiler League refers to League.name = \sq Belgium Jupiler League\sq{} \ldots} \\
+\texttt{SELECT match.home\_team\_goal, match.away\_team\_goal FROM Match AS match INNER JOIN League AS league ON match.league\_id = league.id WHERE match.date LIKE \sq 2008-09-24\%\sq{} AND league.name = \sq Belgian Jupiler League\sq} & 50 & \flagdeg{}, \flagung{} & No \\
+\texttt{\ldots{} WHERE M.date LIKE \sq 2008-09-24\%\sq{} AND L.name = \sq Belgium Jupiler League\sq} & 14 & -- & Yes \\
+\midrule
+\multicolumn{4}{p{0.95\textwidth}}{\textit{(b) bird\_184, simple.} How many female customers have a junior credit card? \textit{Evidence:} Female refers to gender = \sq F\sq} \\
+\texttt{SELECT COUNT(*) FROM client AS c INNER JOIN card AS card ON c.client\_id = card.disp\_id WHERE c.gender = \sq F\sq{} AND card.type = \sq junior\sq} & 34 & \flagjoin{} & No \\
+\texttt{SELECT COUNT(*) FROM client AS c INNER JOIN disp AS d ON c.client\_id = d.client\_id INNER JOIN card AS ca ON d.disp\_id = ca.disp\_id WHERE ca.type = \sq junior\sq{} AND c.gender = \sq F\sq} & 15 & -- & Yes \\
+\midrule
+\multicolumn{4}{p{0.95\textwidth}}{\textit{(c) bird\_863, simple.} Show me the season page of year when the race No.~901 took place. \textit{Evidence:} race number refers to raceId} \\
+\texttt{SELECT seasons.year FROM races INNER JOIN seasons ON races.year = seasons.year WHERE races.raceId = 901} & 24 + 0 & -- & No \\
+\texttt{SELECT T2.url FROM races AS T1 INNER JOIN seasons AS T2 ON T1.year = T2.year WHERE T1.raceId = 901} & 6 + 22 & -- & Yes \\
+\midrule
+\multicolumn{4}{p{0.95\textwidth}}{Majority voting over 64 full-schema samples returns a wrong result in all three cases; \ours{} selects the second cluster of each case.} \\
+\botrule
+\end{tabular*}
+\end{table*}
+
+%% ------------------------------------------------------------
+\subsection{Computational Cost}\label{sec:cost}
+
+Table~\ref{tab:cost} gives the measured time of each stage per BIRD question.
+Generation and merge times come from the logs of our runs: vLLM processes the questions in chunks on one T4 GPU, and the time of each chunk is divided among its questions.
+The checks of \cav{} are timed in a single CPU process over the 64 full-schema candidates of 200 randomly chosen questions per model; the time to execute the candidates is not included, because majority voting needs it as well.
+Each model was run in a separate session, so the times are best compared within a column.
+
+\begin{table}[t]
+\caption{Measured time per BIRD development question, in seconds, averaged over the 1,534 questions (the checks over 200 randomly chosen questions). Generation and merge revision run on one T4 GPU, and the checks run in one CPU process. The merge model of CSC has 0.5B parameters for the 0.6B and 1.3B models and 1.5B parameters for the 1.5B model.}\label{tab:cost}
+\begin{tabular*}{\columnwidth}{@{\extracolsep\fill}llccc}
+\toprule
+Stage & Used by & 0.6B & 1.3B & 1.5B \\
+\midrule
+64 full-schema samples & SC, \cav{}, CSC & 50.5 & 61.9 & 37.6 \\
+32 pruned-schema samples & \sfr{} (round 2) & 12.6 & 20.4 & 10.6 \\
+Merge revision & CSC & 2.5 & 2.4 & 4.1 \\
+Checks, 64 candidates & \cav{} & 0.09 & 0.11 & 0.10 \\
+\botrule
+\end{tabular*}
+\end{table}
+
+\cav{} needs no model call: it parses each candidate, inspects the declared keys, and issues at most one lookup per literal.
+Its checks take 1.7 to 2.1\,ms per executable candidate, or 0.09 to 0.11\,s per question, less than 0.3\% of the generation time.
+The merge revision of CSC adds 2.4 to 4.1\,s per question, 4 to 11\% of the generation time, and it also needs a second model in GPU memory.
+
+The second round of \sfr{} draws 32 samples on the pruned schema and takes 10.6 to 20.4\,s per question, 25 to 33\% of the 64-sample time, because its prompt is much shorter.
+Our runs drew the 32 first-round samples as part of the 64-sample request, so we did not time the first round on its own.
+Since it uses the same prompt with half as many samples, its time lies between half and all of the 64-sample time.
+At half, the two rounds of \sfr{} take 37.9, 51.4, and 29.4\,s per question, 17 to 25\% less than 64 full-schema samples; at the upper bound, they take 25 to 33\% more.
+The cost of \sfr{} is also one of latency: the second round can start only after the first-round candidates have been executed and the schema pruned, so the two generation passes run one after the other.

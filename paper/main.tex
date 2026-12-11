@@ -1,0 +1,115 @@
+%% ============================================================
+%% Bài báo CAV-SFR (2 phương pháp) — Journal of Intelligent Information Systems (Springer)
+%% Template: Springer Nature LaTeX (sn-jnl.cls)
+%%
+%% LƯU Ý TEMPLATE: trang JIIS hướng dẫn chưa thống nhất (sn-jnl vs svjour3
+%% "smallcondensed"). Cần xác nhận với ban biên tập. Nội dung nằm trong
+%% sections/*.tex nên nếu đổi template chỉ phải sửa file này.
+%%
+%% Kiểu trích dẫn: sn-basic = Springer Basic (tác giả–năm).
+%% Nếu JIIS yêu cầu trích dẫn đánh số thì đổi thành sn-mathphys-num.
+%% ============================================================
+\PassOptionsToPackage{hyphens}{url}   % URL ngắt dòng được cả ở dấu gạch nối
+\documentclass[pdflatex,sn-basic]{sn-jnl}
+
+\usepackage{graphicx}
+\usepackage{multirow}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{amsthm}
+\usepackage{mathrsfs}
+\usepackage[title]{appendix}
+\usepackage{xcolor}
+\usepackage{textcomp}
+\usepackage{manyfoot}
+\usepackage{booktabs}
+\usepackage{algorithm}
+\usepackage{algorithmicx}
+\usepackage{algpseudocode}
+\usepackage{listings}
+\usepackage[normalem]{ulem}   % \uline{} để gạch chân kết quả tốt thứ 2
+\usepackage{url}                % \url{}, \path{}: URL và tên mô hình tự ngắt dòng (Declarations)
+\usepackage{tikz}             % hình framework: figures/framework.tex
+\usepackage{pgfplots}         % hình EX theo số mẫu: figures/ex-vs-n.tex
+\pgfplotsset{compat=1.18}
+\usetikzlibrary{positioning,arrows.meta,calc,backgrounds}
+
+%% ---------- Macro dùng chung ----------
+%% Bài có HAI phương pháp, gộp thành một framework:
+%%   (1) CAV — Constraint-Aware Voting: 3 kiểm tra trên DB trước khi vote
+%%       (chọn ứng viên).
+%%   (2) SFR — Schema-Feedback Regeneration: tỉa schema theo ứng viên vòng 1
+%%       rồi sinh lại vòng 2 (sinh ứng viên).
+%% Muốn đổi tên thì chỉ sửa ở đây. Dàn ý ban đầu ghi "Consistency-Aware",
+%% còn docs/SLM-SQL-CAV-phuong-phap.docx ghi "Constraint-Aware".
+\newcommand{\cavfull}{Constraint-Aware Voting}
+\newcommand{\cav}{CAV}
+\newcommand{\sfrfull}{Schema-Feedback Regeneration}
+\newcommand{\sfr}{SFR}
+\newcommand{\ours}{CAV-SFR}            % tên framework gộp
+\newcommand{\best}[1]{\textbf{#1}}     % kết quả tốt nhất
+\newcommand{\second}[1]{\uline{#1}}    % kết quả tốt thứ 2
+\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
+\newcommand{\flagdeg}{\textsc{Degenerate}}
+\newcommand{\flagung}{\textsc{Ungrounded}}
+\newcommand{\flagjoin}{\textsc{BadJoin}}
+
+\lstset{basicstyle=\ttfamily\small, breaklines=true, columns=fullflexible}
+
+\raggedbottom
+
+%% Cho phép nhiều bảng/hình hơn trên một trang để float không bị đẩy xa
+%% đoạn văn nhắc tới chúng.
+\renewcommand{\topfraction}{0.85}
+\renewcommand{\bottomfraction}{0.6}
+\renewcommand{\textfraction}{0.1}
+\renewcommand{\floatpagefraction}{0.75}
+\setcounter{topnumber}{3}
+\setcounter{bottomnumber}{2}
+\setcounter{totalnumber}{4}
+
+\begin{document}
+
+%% Title: 10–15 từ, có tên cả hai phương pháp (10 từ).
+\title[\cav{} and \sfr{} for SLM Text-to-SQL]{\cavfull{} and \sfrfull{} for Small Language Model Text-to-SQL}
+
+%% ---------- Tác giả ----------
+%% Tên viết không dấu, thứ tự Tên đệm + Tên trước, Họ sau (fnm = tên, sur = họ),
+%% theo cách tạp chí quốc tế và Scopus hiển thị. pdflatex mặc định không in
+%% được dấu chồng như "ầ" trong "Trần".
+%% \author* = tác giả liên hệ (corresponding author).
+%% \equalcont = chú thích "đóng góp ngang nhau" cho 3 sinh viên.
+%% Email sinh viên theo mẫu <Tên><chữ đầu Họ, Đệm>.B23CN<3 số cuối MSV>@stu.ptit.edu.vn
+%%   Trần Nhật Minh  B23DCCN565, Lê Xuân Cường B23DCCN111, Nguyễn Mạnh Vũ B23DCCN944.
+%% Thầy hướng dẫn Hoàng Mạnh Cường đứng cuối (thông lệ cho người hướng dẫn).
+\author*[1]{\fnm{Nhat Minh} \sur{Tran}}\email{MinhTN.B23CN565@stu.ptit.edu.vn}
+\equalcont{These authors contributed equally to this work.}
+\author[1]{\fnm{Xuan Cuong} \sur{Le}}\email{CuongLX.B23CN111@stu.ptit.edu.vn}
+\equalcont{These authors contributed equally to this work.}
+\author[1]{\fnm{Manh Vu} \sur{Nguyen}}\email{VuNM.B23CN944@stu.ptit.edu.vn}
+\equalcont{These authors contributed equally to this work.}
+\author[1]{\fnm{Manh Cuong} \sur{Hoang}}\email{cuonghm1@ptit.edu.vn}  % TODO: email thật của thầy
+
+\affil*[1]{\orgdiv{Faculty of Information Technology 1}, \orgname{Posts and Telecommunications Institute of Technology}, \orgaddress{\city{Hanoi}, \country{Vietnam}}}
+
+%% ---------- Abstract: 150–250 từ ----------
+\abstract{\input{sections/00-abstract}}
+
+%% 4–6 keywords
+\keywords{Text-to-SQL, Small language models, Self-consistency, Candidate selection, Schema linking, Database constraints}
+
+\maketitle
+
+\input{sections/01-introduction}
+\input{sections/02-related-work}
+\input{sections/03-method}
+\input{sections/04-experiments}
+\input{sections/05-conclusion}
+
+\backmatter
+
+\input{sections/06-declarations}
+
+%% Tối thiểu 20 tài liệu, phần lớn trong 5 năm gần đây, hạn chế arXiv.
+\bibliography{references}
+
+\end{document}

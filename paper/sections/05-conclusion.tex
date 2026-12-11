@@ -1,0 +1,22 @@
+%% ============================================================
+%% 5. CONCLUSION — 2 đoạn
+%% Đoạn 1: nhắc lại framework + tóm tắt HAI phương pháp; câu cuối là kết quả
+%%         tốt trên các dataset công khai.
+%% Đoạn 2: ít nhất 1 điểm yếu (limitation) + hướng phát triển.
+%% Số liệu: B − vote = +8.54 / +7.95 / +5.41; B − CSC = +3.98 / +3.39 / +0.98
+%%   (1.5B: p = 0.105); Spider: thay đổi ≤ 1.6 điểm, không nhất quán.
+%% ============================================================
+\section{Conclusion and Future Work}\label{sec:conclusion}
+
+In this paper, we presented \ours{}, a training-free framework that improves both how SLM-based Text-to-SQL systems generate candidate queries and how they select the final one.
+\cavfull{} (\cav{}) checks each candidate against the database for an empty or all-NULL result, a filter value that does not occur in its column, and a join on keys that no foreign key links, and it lets only the least-flagged candidates vote.
+\sfrfull{} (\sfr{}) prunes the schema to the tables and columns used by a first round of candidates and spends the second half of the same sampling budget on this shorter schema, which yields more accurate samples.
+The two methods are complementary: \sfr{} adds correct candidates to the pool, and \cav{} prevents a repeated error from outvoting them.
+On the BIRD development set, \ours{} raises the accuracy of majority voting by 5.4 to 8.5 EX points for SLM-SQL models with 0.6B, 1.3B, and 1.5B parameters, outperforms the corrective self-consistency pipeline by 3.4 to 4.0 points for the two smaller models, and is on par with it for the largest one, without any additional trained model; on Spider, its effect stays within 1.6 points.
+
+Our study has several limitations.
+Each configuration was run once with a single random seed; we estimated the variation due to sampling from disjoint halves of the candidate pool, but repeated runs with several seeds would measure it more directly, and for the 1.5B model the advantage over the merge-revision pipeline (0.98 points) is not statistically significant.
+The checks of \cav{} are tailored to large databases with noisy values such as those of BIRD: on Spider, where 7.4\% of the gold queries return an empty result or only zeros and NULLs, often because the question asks about a value absent from the database, \flagdeg{} and \flagung{} lose much of their precision and the gains stay within the variation due to sampling.
+\sfr{} misses a required column for 8.2\% of the questions, which then depend on the first-round candidates alone, and its second round must wait for the first, which increases latency.
+We have evaluated both methods only on SQLite databases, and neither of them can help when no correct candidate is generated, which still leaves a gap of about 16 points to the oracle accuracy of the pool.
+In future work, we plan to replace the fixed least-flagged rule with check weights estimated per database, to add checks for other frequent errors such as wrong aggregation or missing \texttt{DISTINCT}, to make \cav{} aware of whether an empty result is plausible for a question, to explore iterative schema pruning with more than two rounds, and to extend the framework to other SQL dialects and database systems.

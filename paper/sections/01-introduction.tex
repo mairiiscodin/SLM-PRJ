@@ -1,0 +1,49 @@
+%% ============================================================
+%% 1. INTRODUCTION — 4 đoạn văn + bullet đóng góp, KHÔNG chia mục con (theo hướng dẫn)
+%% Bài có 2 phương pháp: CAV (chọn ứng viên) và SFR (sinh ứng viên).
+%% Số liệu: reports/tong_hop_ket_qua_3_models.md (BIRD dev, 1 seed).
+%%   oracle 64 mẫu 1.5B = 83.25; vote 1.5B = 62.26; CSC (tái lập) 66.69
+%%   độ chính xác từng mẫu 1.5B: 51.30% (32 mẫu đầu, schema đầy đủ)
+%%     → 54.09% (32 mẫu vòng 2, schema tỉa) — tính lại từ pool jsonl
+%%   CAV-3 − vote = +6.91 / +6.58 / +5.08 (tính từ số câu đúng); B − CAV-3 = +1.63 / +1.37 / +0.33
+%% ============================================================
+\section{Introduction}\label{sec:intro}
+
+%% Đoạn 1: Giới thiệu chủ đề Text-to-SQL và các ứng dụng thực tế.
+Text-to-SQL translates a natural-language question into an executable SQL query over a relational database \citep{yu2018spider,li2023bird}.
+It allows users without programming skills to query business, scientific, and administrative data, and it is a core component of natural-language interfaces to databases and of data-analysis assistants \citep{hong2024survey}.
+Large language models (LLMs) have made the task far more accurate \citep{rajkumar2022evaluating}, but sending every question, together with the schema and sample values of a database, to a proprietary model is costly and slow, and it is often not allowed when the data are confidential.
+Small language models (SLMs) with one or two billion parameters can instead run on a single commodity GPU inside an organization, which makes them attractive for on-premise deployment, provided that their accuracy can be brought close to that of larger models.
+
+%% Đoạn 2: Các mô hình gần đây và baseline SLM-SQL.
+Recent LLM-based systems decompose the task into schema linking, generation, and self-correction \citep{pourreza2023dinsql,wang2025macsql,talaei2024chess}, or combine several generators with a learned selector \citep{gao2024dailsql,pourreza2025chasesql}, but they depend on proprietary models with tens or hundreds of billions of parameters.
+SLM-SQL \citep{sheng2025slmsql} shows that models with 0.5B to 1.5B parameters can be competitive when they are trained with supervised fine-tuning and reinforcement learning and decoded by sampling many candidates, executing them, and returning the result chosen by self-consistency voting \citep{wang2023selfconsistency}, optionally revised by a merge model \citep{sheng2025cscsql}.
+
+%% Đoạn 3: Hai điểm yếu của pipeline suy luận SLM-SQL.
+This inference pipeline has two weaknesses.
+First, the selection step discards much of what the model generates: with 64 samples per question on BIRD, SLM-SQL-1.5B produces at least one correct query for 83.3\% of the questions, yet majority voting returns a correct result for only 62.3\%, because a small model tends to repeat the same mistake, such as a misspelled filter value or a join on the wrong key, so that the wrong answer collects most of the votes.
+The merge-revision model of CSC-SQL \citep{sheng2025cscsql} recovers part of this gap, but it requires a second trained model and another generation pass.
+Second, the generation step gives every sample the full database schema, which on BIRD contains many tables, columns, and example values that are irrelevant to the question; as a result, only 51.3\% of the individual samples of SLM-SQL-1.5B are correct.
+
+%% Đoạn 4: Hai phương pháp đề xuất, mỗi cái 2–3 câu, sau đó nêu kết quả.
+%%  (a) Bước CHỌN → CAV;  (b) Bước SINH → SFR.
+To address these issues, we propose \ours{}, a training-free framework consisting of two complementary methods.
+The first, \cavfull{} (\cav{}), targets candidate selection.
+It checks each executable candidate against the database for three signs of error: an empty or all-NULL result, a string literal that does not occur in the column it is compared with, and a join on two key columns without a declared foreign key.
+Only the least-flagged candidates take part in the vote, and the checks need no gold query, training, or additional model.
+The second, \sfrfull{} (\sfr{}), targets candidate generation.
+It spends half of the sampling budget on the full schema and prunes the schema to the tables and columns used by these first-round candidates, together with their primary and foreign keys, which keeps about 21\% of the columns.
+The other half is spent on the pruned schema, and the final vote covers both rounds, so the total number of samples does not change.
+On the BIRD development set, \ours{} raises the accuracy of SLM-SQL from 53.9, 56.7, and 62.3 to 62.4, 64.7, and 67.7 execution accuracy (EX) for the 0.6B, 1.3B, and 1.5B models, respectively; it outperforms the corrective self-consistency pipeline by 3.4 to 4.0 points for the two smaller models and is on par with it for the largest one, without using a merge model.
+
+%% Bullet đóng góp, mỗi bullet tối đa 3 câu.
+%% Bullet đầu: framework. Giữa: từng phương pháp. Cuối: hiệu quả trên dataset.
+The main contributions of this paper are summarized as follows:
+\begin{itemize}
+  \item We propose \ours{}, a training-free inference framework for SLM-based Text-to-SQL that improves both how candidates are generated and how the final query is selected, without additional models, training data, or gold annotations.
+  \item We introduce \cav{}, which flags candidates with three database-grounded checks (degenerate result, ungrounded literal, and undeclared key join) and restricts majority voting to the least-flagged candidates.
+  On BIRD, \cav{} alone improves majority voting over the same 64 candidates by 5.1 to 6.9 EX points, at a cost of a few milliseconds per candidate.
+  \item We introduce \sfr{}, which prunes the schema to the elements used by first-round candidates and regenerates on the pruned schema under the same sampling budget.
+  The second round raises the per-sample accuracy of SLM-SQL-1.5B from 51.3\% to 54.1\%, and adding \sfr{} to \cav{} yields a further 0.3 to 1.6 EX points.
+  \item Experiments on BIRD and Spider with three SLM-SQL models (0.6B, 1.3B, and 1.5B) show that the gains of \ours{} on BIRD are statistically significant against majority voting for all three models and against the merge-revision pipeline for the two smaller ones, and that they concentrate on moderate and challenging questions; we also analyze why the gains are small on the easier Spider benchmark.
+\end{itemize}
