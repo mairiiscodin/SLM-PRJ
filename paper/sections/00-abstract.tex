@@ -1,0 +1,20 @@
+%% ABSTRACT — 150–250 từ, không cite, viết tắt phải giải thích ở lần đầu.
+%% Cấu trúc theo hướng dẫn: (1) vấn đề, (2) phương pháp + đóng góp,
+%% (3) thực nghiệm + kết quả.
+%%
+%% Nguồn số liệu: reports/tong_hop_ket_qua_3_models.md (BIRD dev, 64 mẫu/câu,
+%% SLM-SQL 0.6B / 1.3B / 1.5B, một seed):
+%%   A0 vote 53.85 / 56.71 / 62.26  →  B = CAV-3 + 2 vòng (w=1) 62.39 / 64.67 / 67.67
+%%   A  CSC (mã tác giả, tái lập) 58.41 / 61.28 / 66.69; B − A = +3.98 / +3.39 / +0.98
+%%   (1.5B: p = 0.105, không có ý nghĩa → viết "matches")
+%%   oracle 64 mẫu vòng 1: 77.64 / 80.51 / 83.25
+%% Thời gian CAV đo lại 1.7–2.1 ms/ứng viên (BIRD, 200 câu/mô hình, 1 tiến trình CPU) → "a few milliseconds".
+%% Không nêu Spider trong abstract vì mức tăng nhỏ, không nhất quán (≤ ±1.6 điểm).
+
+Small language models (SLMs) make Text-to-SQL affordable to deploy, but they depend on sampling many SQL candidates and selecting one by execution-based majority voting.
+Both steps are weak: with 64 samples per question, a correct query appears in the candidate pool for more than 83\% of BIRD development questions, yet majority voting with SLM-SQL-1.5B reaches only 62.3\% execution accuracy (EX), because a small model often repeats the same mistake and generates every candidate from the full, noisy schema.
+We propose \ours{}, a training-free framework with two complementary methods.
+The first, \cavfull{} (\cav{}), applies three database-grounded checks that flag candidates returning empty or all-NULL results, comparing a column with a literal absent from it, or joining key columns without a declared foreign key; only the least-flagged candidates vote.
+The second, \sfrfull{} (\sfr{}), prunes the schema to the tables and columns used by first-round candidates and spends half of the sampling budget on this pruned schema, without extra samples.
+On BIRD, combining \cav{} and \sfr{} raises the voting accuracy of SLM-SQL from 53.9 to 62.4, from 56.7 to 64.7, and from 62.3 to 67.7 EX for the 0.6B, 1.3B, and 1.5B models, respectively.
+It outperforms the corrective self-consistency pipeline by 3.4 to 4.0 points for the two smaller models and matches it for the largest, without a trained merge model and at a few milliseconds of checking per candidate.

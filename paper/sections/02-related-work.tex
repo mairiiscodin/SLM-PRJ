@@ -1,0 +1,51 @@
+%% ============================================================
+%% 2. RELATED WORK
+%% - Mỗi mục là một chủ đề; chủ đề CUỐI là chủ đề chính của bài (SLM).
+%% - Mỗi mục 2 đoạn: (1) ≤5 bài, mỗi bài ≤3 câu, nêu điểm yếu, bài sau giải
+%%   quyết vấn đề của bài trước; (2) phương pháp của ta giải quyết phần còn lại.
+%% - 2.1 dẫn tới SFR, 2.2 dẫn tới CAV, 2.3 là chủ đề chính.
+%% LƯU Ý: mô tả từng bài viết theo hiểu biết chung; đối chiếu lại với bài gốc.
+%% ============================================================
+\section{Related Work}\label{sec:related}
+
+\subsection{Schema Linking and Pruning}\label{sec:rw-schema}
+
+Schema linking identifies the tables and columns that a question refers to, and it has long been recognized as a central difficulty of cross-domain Text-to-SQL; early parsers such as RAT-SQL \citep{wang2020ratsql} learned it jointly with parsing inside the encoder.
+RESDSQL \citep{li2023resdsql} decouples the two steps with a cross-encoder that ranks schema items and passes only the top-ranked ones to the parser, which shortens the input but requires a separately trained classifier whose recall errors cannot be recovered later.
+DIN-SQL \citep{pourreza2023dinsql} and CHESS \citep{talaei2024chess} replace the trained classifier with prompted large language models (LLMs) that select relevant tables, columns, and values, at the cost of several additional calls to a large model for every question.
+DTS-SQL \citep{pourreza2024dtssql} brings this decomposition to small models by fine-tuning one model for schema linking and another for SQL generation, which doubles the training effort.
+\citet{maamari2024deathschema} then observed that strong reasoning models can work directly on the full schema and that aggressive pruning mainly hurts recall; this conclusion, however, relies on models with long, robust context windows that small models lack.
+RSL-SQL \citep{cao2024rslsql} and SQL-to-Schema \citep{yang2024sqltoschema} reduce the recall risk by reading the schema off a preliminary query: they generate a query on the full schema, extract the tables and columns it uses, and generate again on the reduced schema.
+Both, however, read the schema from a single preliminary query and need extra steps to reconcile it with the regenerated one.
+RSL-SQL uses an LLM-based selection followed by self-correction, SQL-to-Schema uses further generation rounds with voting, and both were evaluated with large models such as GPT-4o and CodeLlama-34B.
+
+\sfr{} also reads the pruned schema off the model's own queries, but it differs from RSL-SQL and SQL-to-Schema in three respects.
+First, it takes the union of the tables and columns referenced by all executable first-round candidates rather than by one preliminary query, which makes the pruned schema tolerant to the mistakes of individual candidates.
+Second, the first-round candidates, which see the full schema, remain in the final voting pool, so a column wrongly removed by pruning does not make the question unanswerable, and no separate step is needed to choose between the two rounds.
+Third, the second round uses half of the original sample budget, so \sfr{} needs no classifier, no extra model, no additional LLM call, and no additional samples.
+
+\subsection{Execution-Based Voting and Candidate Selection}\label{sec:rw-selection}
+
+Sampling several candidates and selecting one of them is a standard way to trade computation for accuracy in code generation.
+Execution-guided decoding \citep{wang2018executionguided} discards partial queries that fail to execute or return empty results, and PICARD \citep{scholak2021picard} rejects tokens that would make the query unparsable; both, however, only remove clearly broken queries and cannot rank the remaining valid ones.
+Self-consistency \citep{wang2023selfconsistency} and its execution-based form for programs \citep{shi2022mbrexec} group candidates by their outputs and return the most frequent one; this works when errors are scattered, but fails when a model repeats the same mistake, so that the wrong answer obtains the majority.
+LEVER \citep{ni2023lever} and CodeT \citep{chen2023codet} add a learned verifier or generated test cases to re-rank candidates, which introduces either labeled training data or another generation step.
+CHASE-SQL \citep{pourreza2025chasesql} and MCS-SQL \citep{lee2025mcssql} select among candidates with a fine-tuned pairwise selector or with a prompted LLM, both of which rely on large models.
+CSC-SQL \citep{sheng2025cscsql} lets a merge-revision model trained by reinforcement learning compare the two most-voted candidates and write a final query, but it still requires a second trained model and an extra generation pass.
+
+\cav{} targets the same failure of majority voting with a cheaper source of evidence: the database itself.
+Language models do not reliably correct their own reasoning without external feedback \citep{huang2024cannotselfcorrect}, and the database provides such feedback at almost no cost.
+Each candidate is checked against the data and the declared constraints of the database, so that a popular but suspicious answer, such as one that filters on a value that does not exist, loses its vote before the vote is counted.
+The checks need no labels, no training, and no additional model, and they take a few milliseconds per candidate.
+
+\subsection{Small Language Models for Text-to-SQL}\label{sec:rw-slm}
+
+Most state-of-the-art Text-to-SQL systems are built on proprietary LLMs \citep{gao2024dailsql,wang2025macsql,pourreza2025chasesql}, whose cost, latency, and data-privacy constraints limit their use in practice \citep{hong2024survey}.
+CodeS \citep{li2024codes} showed that open models with 1B to 15B parameters can be competitive after incremental pre-training on SQL-related corpora, but this pre-training is expensive and its smallest models remain far behind larger ones.
+OmniSQL \citep{li2025omnisql} removed the shortage of training data by synthesizing millions of Text-to-SQL examples, yet its released models start from 7B parameters.
+SLM-SQL \citep{sheng2025slmsql} pushed the scale further down to 0.5B--1.5B parameters by combining supervised fine-tuning on synthesized data with reinforcement learning \citep{shao2024deepseekmath}, and, at inference time, relies on sampling with self-consistency voting followed by an optional merge-revision model.
+Even with these improvements, the gap between the oracle accuracy of the sampled pool and the accuracy actually selected remains large for SLMs, and every sample is still generated from the full, long schema, which keeps growing in recent benchmarks such as Spider~2.0 \citep{lei2025spider2}, whose enterprise databases often have more than 1,000 columns.
+
+\ours{} addresses this remaining gap at inference time without changing the weights of the SLM.
+\sfr{} improves the candidate pool by letting half of the samples see a schema pruned to what the model itself has used, and \cav{} improves the choice within that pool by removing database-inconsistent candidates from the vote.
+The two methods are independent of the training procedure and can be added to any sampling-based SLM pipeline.

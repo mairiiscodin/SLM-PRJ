@@ -1,0 +1,226 @@
+%% ============================================================
+%% 3. PROPOSED METHOD
+%% - Bắt buộc 1 hình tổng quan inference (không có training), thể hiện rõ
+%%   HAI phương pháp: SFR (sinh) và CAV (chọn). Vẽ bằng TikZ trong
+%%   figures/framework.tex (\input bên dưới); sửa chữ/màu ở file đó.
+%% - Đoạn mở đầu: tóm tắt cấu trúc của mục.
+%% - 3.1 Preliminaries: định nghĩa, ký hiệu, pipeline gốc của SLM-SQL.
+%% - 3.2 CAV (phương pháp 1), 3.3 SFR (phương pháp 2).
+%% - 3.4 Đoạn cuối: tổng quan quy trình inference.
+%% ============================================================
+\section{Proposed Method}\label{sec:method}
+
+Figure~\ref{fig:framework} gives an overview of \ours{}, which improves the two stages of sampling-based SLM Text-to-SQL: candidate selection with \cav{} and candidate generation with \sfr{}.
+Section~\ref{sec:prelim} formalizes the task and the baseline sampling-and-voting pipeline.
+Section~\ref{sec:cav} introduces \cavfull{}.
+Section~\ref{sec:sfr} introduces \sfrfull{}.
+Section~\ref{sec:inference} combines both methods into the complete inference procedure.
+
+\begin{figure*}[!t]
+  \centering
+  \resizebox{\textwidth}{!}{%
+  \begin{tikzpicture}[
+    font=\small\sffamily,
+    panel/.style={rounded corners=9pt, draw=black!26, line width=0.55pt},
+    heading/.style={font=\large\sffamily\bfseries, inner sep=0pt},
+    module/.style={
+      rounded corners=4pt, line width=0.65pt, align=center,
+      minimum width=2.48cm, minimum height=0.86cm, inner sep=3pt, text=black!91
+    },
+    prompt/.style={module, fill=blue!8, draw=blue!34!black!80},
+    model/.style={module, fill=violet!10, draw=violet!43!black!80},
+    candidates/.style={module, fill=cyan!9, draw=cyan!39!black!85},
+    feedback/.style={module, fill=yellow!15, draw=orange!65!black!85},
+    voting/.style={module, fill=orange!10, draw=orange!60!black!85},
+    result/.style={module, fill=green!11, draw=green!44!black!85},
+    flow/.style={-{Latex[length=1.75mm,width=1.30mm]}, draw=black!80, line width=0.62pt},
+    direct/.style={flow, densely dashed}
+  ]
+    % Stage panels
+    \draw[panel] (0,0) rectangle (15.3,-3.95);
+    \draw[panel] (0,-4.17) rectangle (15.3,-6.35);
+    \node[heading] at (7.65,-0.42) {(1) Schema-Feedback Regeneration (SFR)};
+    \node[heading] at (7.65,-4.61) {(2) Constraint-Aware Voting (CAV)};
+  
+    % SFR runs left to right in round 1 and returns right to left in round 2.
+    \node[prompt]     (prompt1) at (1.55,-1.34) {Round 1 Prompt};
+    \node[model]      (sample1) at (4.60,-1.34) {SLM Sampling};
+    \node[candidates] (round1)  at (7.65,-1.34) {Round 1\\Candidates};
+    \node[feedback]   (execute) at (10.70,-1.34) {Execute Queries};
+    \node[feedback]   (prune)   at (13.75,-1.34) {Prune Schema};
+    \node[prompt]     (prompt2) at (13.75,-3.10) {Round 2 Prompt};
+    \node[model]      (sample2) at (9.68,-3.10) {SLM Sampling};
+    \node[candidates] (round2)  at (5.62,-3.10) {Round 2\\Candidates};
+    \node[candidates] (pool)    at (1.55,-3.10) {Candidate Pool};
+  
+    \draw[flow] (prompt1) -- (sample1);
+    \draw[flow] (sample1) -- (round1);
+    \draw[flow] (round1) -- (execute);
+    \draw[flow] (execute) -- (prune);
+    \draw[flow] (prune) -- (prompt2);
+    \draw[flow] (prompt2) -- (sample2);
+    \draw[flow] (sample2) -- (round2);
+    \draw[flow] (round2) -- (pool);
+    \coordinate (round1-route) at (7.65,-2.20);
+    \draw[direct] (round1.south) -- (round1-route) -| (pool.north);
+  
+    % CAV scores executable candidates and selects the output.
+    \node[voting] (cluster)  at (1.55,-5.58) {Execute \&\\Cluster};
+    \node[voting] (flag)     at (4.60,-5.58) {Flag Candidates};
+    \node[voting] (keep)     at (7.65,-5.58) {Least-Flagged\\Filter};
+    \node[voting] (vote)     at (10.70,-5.58) {Weighted Vote};
+    \node[result] (finalsql) at (13.75,-5.58) {Final SQL};
+  
+    \draw[flow] (pool) -- (cluster);
+    \draw[flow] (cluster) -- (flag);
+    \draw[flow] (flag) -- (keep);
+    \draw[flow] (keep) -- (vote);
+    \draw[flow] (vote) -- (finalsql);
+  \end{tikzpicture}%
+  }
+  \caption{Overview of \ours{} at inference time with a frozen SLM. (1)~\sfr{} samples $N_1$ candidates on the full schema, prunes the schema to the tables and columns used by the executable ones (Eq.~\eqref{eq:prune}), and samples $N_2$ more candidates on the pruned schema; candidates from both rounds enter the pool. (2)~\cav{} executes and clusters the pooled candidates, flags them with three database checks, keeps the least-flagged ones, and returns a query from the cluster with the highest weighted vote (Eq.~\eqref{eq:wvote}). On BIRD, $N_1=N_2=32$ and $w=1$.}
+  \label{fig:framework}
+\end{figure*}
+
+%% ------------------------------------------------------------
+\subsection{Preliminaries}\label{sec:prelim}
+%% Cách sinh ứng viên là của SLM-SQL (giữ nguyên), không phải contribution.
+
+\paragraph{Task definition.}
+Given a natural-language question $q$, a database $\mathcal{D}$ with schema $\mathcal{S}$, and optional external knowledge $e$, Text-to-SQL aims to produce a SQL query $y$ whose execution result $\mathrm{Exec}(y,\mathcal{D})$ matches that of the gold query $y^{*}$.
+
+\paragraph{Sampling-based generation.}
+Following SLM-SQL \citep{sheng2025slmsql}, an SLM $\mathcal{M}_\theta$ samples $N$ candidates
+\begin{equation}
+  \mathcal{C} = \{y_1,\dots,y_N\}, \qquad y_i \sim \mathcal{M}_\theta(\cdot \mid q, \mathcal{S}, e;\, T),
+  \label{eq:sampling}
+\end{equation}
+where $T$ is the sampling temperature.
+The prompt lists the \texttt{CREATE TABLE} statement of every table in $\mathcal{S}$, a few example values per column, the evidence $e$, and the question, and the model answers with a reasoning trace followed by the SQL query (Section~\ref{sec:setup}).
+The baseline uses the full schema $\mathcal{S}$ for every sample, with $T=0.8$ and $N=64$ on BIRD.
+
+\paragraph{Execution-based self-consistency.}
+Each executable candidate is run on $\mathcal{D}$ to obtain $r_i=\mathrm{Exec}(y_i,\mathcal{D})$.
+Candidates that fail to execute or exceed the time limit are discarded, and the remaining ones are grouped into clusters $\{G_1,\dots,G_K\}$ of identical results, where two results are identical if they contain the same set of rows.
+The baseline returns a query from the largest cluster:
+\begin{equation}
+  \hat{y}_{\text{vote}} \in \arg\max_{G_k} |G_k|.
+  \label{eq:vote}
+\end{equation}
+Ties are broken in favor of the cluster whose first member was sampled earliest.
+This pipeline has two weaknesses. In selection, the correct query is often in $\mathcal{C}$ but loses the vote, because an SLM repeats the same mistake (Section~\ref{sec:cav}). In generation, every sample is conditioned on the full, long schema, which lowers the fraction of correct candidates (Section~\ref{sec:sfr}).
+
+%% ------------------------------------------------------------
+\subsection{\cavfull{}}\label{sec:cav}
+%% Phương pháp 1. Mỗi cờ là một hàm nhị phân f_k(y_i) ∈ {0,1}.
+
+\cav{} attaches three binary flags to every executable candidate $y_i$, which we refer to as \flagdeg{}, \flagung{}, and \flagjoin{}. Each flag can be computed from the database alone, without gold queries or an extra model.
+
+\paragraph{Degenerate result (\flagdeg{}).}
+The first flag marks a candidate whose result is empty or contains only NULL values:
+\begin{equation}
+  f_{\text{deg}}(y_i) = \mathbf{1}\left[\, r_i = \emptyset \;\lor\; \text{every cell of } r_i \text{ is NULL} \,\right].
+  \label{eq:deg}
+\end{equation}
+
+\paragraph{Ungrounded literal (\flagung{}).}
+Let $\mathcal{L}(y_i)$ be the set of pairs $(c, v)$ in which a string literal $v$ is compared with column $c$ through \texttt{=} or \texttt{IN}. Then
+\begin{equation}
+  f_{\text{ung}}(y_i) = \mathbf{1}\left[\, \exists (c,v)\in\mathcal{L}(y_i):\; v \notin \mathrm{Values}(c,\mathcal{D}) \,\right].
+  \label{eq:ung}
+\end{equation}
+Column references are resolved through table aliases with a SQL parser, and each pair is tested with a single lookup of the form \texttt{SELECT 1 FROM} $t$ \texttt{WHERE} $c$\texttt{=?} \texttt{LIMIT 1}.
+The comparison is case-sensitive, as in SQLite, so a literal that differs from the stored value only in capitalization is also flagged.
+Only equality and \texttt{IN} predicates are checked, because a pattern in \texttt{LIKE} or a range bound need not occur in the column.
+
+\paragraph{Undeclared key join (\flagjoin{}).}
+Let $\mathcal{J}(y_i)$ be the set of equi-join pairs $(a,b)$ in \texttt{JOIN ... ON} clauses, $\mathcal{K}$ the set of primary- and foreign-key columns, and $\mathcal{R}$ the declared foreign-key relations read via \texttt{PRAGMA}. Then
+\begin{equation}
+  f_{\text{join}}(y_i) = \mathbf{1}\left[\, \exists (a,b)\in\mathcal{J}(y_i):\; a,b\in\mathcal{K} \;\land\; (a,b)\notin\mathcal{R} \,\right].
+  \label{eq:join}
+\end{equation}
+
+\paragraph{Constraint-aware voting.}
+The total flag count is $F(y_i) = \sum_{k} f_k(y_i)$ with $k \in \{\text{deg},\text{ung},\text{join}\}$.
+Rather than discarding flagged candidates, \cav{} keeps the least-flagged subset
+\begin{equation}
+  \mathcal{C}^{\star} = \{\, y_i \in \mathcal{C} : F(y_i) = m \,\}, \qquad m = \min_{y_j\in\mathcal{C}} F(y_j),
+  \label{eq:keep}
+\end{equation}
+and applies majority voting (Eq.~\eqref{eq:vote}) only to the clusters restricted to $\mathcal{C}^{\star}$.
+For example, if five flagged candidates return the same wrong result and three unflagged candidates return the correct one, majority voting selects the wrong result by 5 votes to 3, whereas \cav{} votes only among the three unflagged candidates and selects the correct result.
+Because $\mathcal{C}^{\star}$ is never empty, \cav{} always returns an answer, even when every candidate is flagged.
+A flag thus acts as a soft constraint: a flagged candidate is outvoted only when an unflagged alternative exists, which matters because each check can fire on correct queries, for instance when the gold result itself is empty.
+The flags are counted with equal weight and no threshold is tuned, so \cav{} has no hyperparameter; Section~\ref{sec:flags} measures the precision of each flag and the effect of removing it.
+
+%% ------------------------------------------------------------
+\subsection{\sfrfull{}}\label{sec:sfr}
+%% Phương pháp 2. Code: core/schema_pruning.py, evaluation/schema_keep.py.
+%% Số liệu BIRD dev: schema tỉa còn 21% số cột, prompt còn ~34% độ dài,
+%% 91.8% câu giữ đủ cột cần thiết (docs/cai-tien-so-voi-bai-bao.md).
+%% Độ chính xác từng mẫu (1.5B, chấm set): 51.30% (32 mẫu đầu, schema đầy đủ)
+%% → 54.09% (32 mẫu vòng 2) — tính lại từ bird-csc-1.5b-rl-results.zip.
+%% Vòng 1 dùng mọi SQL chạy được (không lọc theo cờ); fallback = schema đầy đủ.
+
+\sfr{} splits the sampling budget $N$ into two rounds of $N_1$ and $N_2$ samples ($N_1+N_2=N$).
+
+\paragraph{Round 1: full-schema generation.}
+The SLM first samples $\mathcal{C}_1=\{y_i\}_{i=1}^{N_1}$ on the full schema $\mathcal{S}$, as in Eq.~\eqref{eq:sampling}, and executes them on $\mathcal{D}$.
+Let $\mathcal{C}_1^{\text{exec}}\subseteq\mathcal{C}_1$ be the candidates that execute successfully.
+
+\paragraph{Schema feedback.}
+For a query $y$, let $\mathrm{Tab}(y)$ and $\mathrm{Col}(y)$ denote the tables and columns it references.
+The pruned schema keeps every table and column used by at least one executable first-round candidate, together with the key columns that connect the retained tables:
+\begin{equation}
+  \mathcal{S}' = \bigcup_{y\in\mathcal{C}_1^{\text{exec}}} \big(\mathrm{Tab}(y)\cup\mathrm{Col}(y)\big) \;\cup\; \mathrm{Key}\Big(\bigcup_{y\in\mathcal{C}_1^{\text{exec}}}\mathrm{Tab}(y)\Big),
+  \label{eq:prune}
+\end{equation}
+where $\mathrm{Key}(\cdot)$ returns the primary- and foreign-key columns of the given tables.
+References are extracted with a SQL parser that resolves aliases, and a column is kept when it is named anywhere in the query or is a primary or foreign key of a kept table, so that the joins needed by the question remain expressible.
+The union over many samples makes $\mathcal{S}'$ tolerant to errors of individual candidates: a table that only a minority of the first-round queries use is still retained.
+If no first-round candidate executes or can be parsed, $\mathcal{S}'$ falls back to the full schema $\mathcal{S}$, and round 2 reduces to ordinary sampling.
+
+\paragraph{Round 2: pruned-schema generation.}
+The SLM then samples $\mathcal{C}_2=\{y'_j\}_{j=1}^{N_2}$ with $y'_j \sim \mathcal{M}_\theta(\cdot \mid q, \mathcal{S}', e;\, T)$, using the same prompt template in which $\mathcal{S}$ is replaced by $\mathcal{S}'$ and the example values are omitted.
+The second-round samples are drawn with a different random seed from the first round, so that they are not copies of first-round samples.
+On BIRD dev, $\mathcal{S}'$ keeps on average 21\% of the columns and shortens the prompt to about 34\% of its original length; for SLM-SQL-1.5B, this raises the per-sample accuracy from 51.3\% on the full schema to 54.1\% on the pruned schema.
+
+\paragraph{Pool merging.}
+The final pool is $\mathcal{C}=\mathcal{C}_1\cup\mathcal{C}_2$.
+Keeping the full-schema candidates of round 1 protects the questions for which pruning removes a required column (8.2\% of BIRD dev questions): for them, the correct query can still come from round 1.
+In the vote, each candidate receives a weight $\omega(y)=1$ if $y\in\mathcal{C}_1$ and $\omega(y)=w$ if $y\in\mathcal{C}_2$, and the final query is taken from the cluster with the highest score
+\begin{equation}
+  \mathrm{score}(G_k) = \sum_{y\in G_k\cap\mathcal{C}^{\star}}\omega(y).
+  \label{eq:wvote}
+\end{equation}
+All flags are computed on the merged pool, so $\mathcal{C}^{\star}$ may contain candidates from both rounds.
+We fix $w=1$, which treats the two rounds equally and needs no tuning, and analyze other values of $w$ in Section~\ref{sec:ablation}.
+We use $N_1=N_2=32$ on BIRD, so that the total budget equals the 64 samples of the baseline.
+
+%% ------------------------------------------------------------
+\subsection{Overall Inference Procedure}\label{sec:inference}
+%% Đoạn cuối bắt buộc: mô tả tổng quan inference (vì không có training).
+Algorithm~\ref{alg:ours} summarizes the complete inference procedure of \ours{}.
+\sfr{} produces a two-round candidate pool with the same total budget $N$ as the baseline, and \cav{} selects the final query from this pool.
+Neither step requires training, gold queries, or a model other than the original SLM.
+
+\begin{algorithm}[t]
+\caption{Inference with \ours{}}\label{alg:ours}
+\begin{algorithmic}[1]
+\Require question $q$, evidence $e$, database $\mathcal{D}$, schema $\mathcal{S}$, SLM $\mathcal{M}_\theta$, budgets $N_1, N_2$, weight $w$
+\Ensure final SQL query $\hat{y}$
+\State $\mathcal{C}_1 \gets$ sample $N_1$ queries from $\mathcal{M}_\theta(\cdot\mid q,\mathcal{S},e)$ \Comment{\sfr{} round 1}
+\State Execute $\mathcal{C}_1$ on $\mathcal{D}$; build $\mathcal{S}'$ from $\mathcal{C}_1^{\text{exec}}$ \Comment{Eq.~\eqref{eq:prune}}
+\If{no candidate in $\mathcal{C}_1$ executes or can be parsed}
+  \State $\mathcal{S}' \gets \mathcal{S}$ \Comment{fall back to the full schema}
+\EndIf
+\State $\mathcal{C}_2 \gets$ sample $N_2$ queries from $\mathcal{M}_\theta(\cdot\mid q,\mathcal{S}',e)$ \Comment{\sfr{} round 2}
+\State $\mathcal{C} \gets \mathcal{C}_1 \cup \mathcal{C}_2$; execute and keep the executable candidates
+\For{each $y_i \in \mathcal{C}$}
+  \State $F(y_i) \gets f_{\text{deg}}(y_i) + f_{\text{ung}}(y_i) + f_{\text{join}}(y_i)$ \Comment{\cav{}, Eqs.~\eqref{eq:deg}--\eqref{eq:join}}
+\EndFor
+\State $\mathcal{C}^{\star} \gets \{y_i : F(y_i)=\min_j F(y_j)\}$ \Comment{Eq.~\eqref{eq:keep}}
+\State $\hat{y} \gets$ query from the result cluster of $\mathcal{C}^{\star}$ with the largest weighted vote \Comment{Eq.~\eqref{eq:wvote}}
+\State \Return $\hat{y}$
+\end{algorithmic}
+\end{algorithm}
