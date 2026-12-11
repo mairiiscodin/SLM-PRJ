@@ -29,7 +29,7 @@ This repository contains the source code, Kaggle notebooks, and experimental res
 
 Small language models (SLMs) make Text-to-SQL less expensive to deploy. A common approach generates several SQL candidates and selects one by **majority voting over execution results** (self-consistency, or SC). Both steps have limitations.
 
-- **Repeated errors can win the vote.** At 64 samples per question, the candidate pool contains a correct SQL query for more than **83%** of BIRD dev questions. Majority voting with SLM-SQL-1.5B reaches **62.3%** execution accuracy (EX). Small models can repeat the same mistake often enough for the wrong result to win.
+- **Repeated errors can win the vote.** With SLM-SQL-1.5B and 64 samples per question, the candidate pool contains a correct SQL query for more than **83%** of BIRD dev questions, yet majority voting reaches only **62.3%** execution accuracy (EX). Small models can repeat the same mistake often enough for the wrong result to win.
 - **Irrelevant schema entries complicate generation.** Generating every candidate from the full BIRD schema exposes the model to many tables and columns unrelated to the question. The model can then choose the wrong table or column.
 
 The SLM-SQL authors' CSC-SQL pipeline uses a separately trained merge model for selection. CAV-SFR addresses generation and selection at inference time using the database itself. The checks add a few milliseconds per candidate.
@@ -59,7 +59,7 @@ Only the candidates with the fewest flags enter the vote. CAV groups them by exe
 ### 2.2 Schema-Feedback Regeneration (SFR)
 
 1. **Round 1.** Generate `N1` samples using the full schema `S`.
-2. **Schema pruning.** The pruned schema `S'` contains the union of all tables and columns used by executable first-round queries, along with primary and foreign keys from retained tables. This preserves the keys needed for joins and keeps tables used by only a few candidates. If no first-round query executes, SFR falls back to the full schema `S`. See [evaluation/schema_keep.py](evaluation/schema_keep.py).
+2. **Schema pruning.** The pruned schema `S'` contains the union of all tables and columns used by executable first-round queries, along with primary and foreign keys from retained tables. This preserves the keys needed for joins and keeps tables used by only a few candidates. If no first-round query executes or can be parsed, SFR falls back to the full schema `S`. See [evaluation/schema_keep.py](evaluation/schema_keep.py).
 3. **Round 2.** Generate `N2` samples with the same prompt template, replacing `S` with `S'`, omitting example values, and applying a seed offset of `300000`.
 4. **Pooled voting.** Vote over all `N1 + N2` candidates. Round-2 votes receive weight `w`, which defaults to `1`. The `w by CV` variant selects from `{0.5, 0.75, 1, 1.5, 2}` using five-fold cross-validation over 200 repetitions.
 
