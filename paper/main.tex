@@ -1,115 +1,521 @@
-%% ============================================================
-%% Bài báo CAV-SFR (2 phương pháp) — Journal of Intelligent Information Systems (Springer)
-%% Template: Springer Nature LaTeX (sn-jnl.cls)
-%%
-%% LƯU Ý TEMPLATE: trang JIIS hướng dẫn chưa thống nhất (sn-jnl vs svjour3
-%% "smallcondensed"). Cần xác nhận với ban biên tập. Nội dung nằm trong
-%% sections/*.tex nên nếu đổi template chỉ phải sửa file này.
-%%
-%% Kiểu trích dẫn: sn-basic = Springer Basic (tác giả–năm).
-%% Nếu JIIS yêu cầu trích dẫn đánh số thì đổi thành sn-mathphys-num.
-%% ============================================================
-\PassOptionsToPackage{hyphens}{url}   % URL ngắt dòng được cả ở dấu gạch nối
-\documentclass[pdflatex,sn-basic]{sn-jnl}
+%Version 3.1 December 2024 -- Springer Nature LaTeX template (sn-jnl)
+\documentclass[pdflatex,sn-basic]{sn-jnl}% Basic Springer Nature Reference Style (author-year)
 
-\usepackage{graphicx}
-\usepackage{multirow}
-\usepackage{amsmath,amssymb,amsfonts}
-\usepackage{amsthm}
-\usepackage{mathrsfs}
-\usepackage[title]{appendix}
-\usepackage{xcolor}
-\usepackage{textcomp}
-\usepackage{manyfoot}
-\usepackage{booktabs}
-\usepackage{algorithm}
-\usepackage{algorithmicx}
-\usepackage{algpseudocode}
-\usepackage{listings}
-\usepackage[normalem]{ulem}   % \uline{} để gạch chân kết quả tốt thứ 2
-\usepackage{url}                % \url{}, \path{}: URL và tên mô hình tự ngắt dòng (Declarations)
-\usepackage{tikz}             % hình framework: figures/framework.tex
-\usepackage{pgfplots}         % hình EX theo số mẫu: figures/ex-vs-n.tex
-\pgfplotsset{compat=1.18}
-\usetikzlibrary{positioning,arrows.meta,calc,backgrounds}
+%%%% Standard Packages
+\usepackage{graphicx}%
+\usepackage{multirow}%
+\usepackage{amsmath,amssymb,amsfonts}%
+\usepackage{amsthm}%
+\usepackage{mathrsfs}%
+\usepackage[title]{appendix}%
+\usepackage{xcolor}%
+\usepackage{textcomp}%
+\usepackage{manyfoot}%
+\usepackage{booktabs}%
+\usepackage{algorithm}%
+\usepackage{algorithmicx}%
+\usepackage{algpseudocode}%
+\usepackage{listings}%
+\usepackage{bm}%
+\usepackage{array}%
+%%%%
 
-%% ---------- Macro dùng chung ----------
-%% Bài có HAI phương pháp, gộp thành một framework:
-%%   (1) CAV — Constraint-Aware Voting: 3 kiểm tra trên DB trước khi vote
-%%       (chọn ứng viên).
-%%   (2) SFR — Schema-Feedback Regeneration: tỉa schema theo ứng viên vòng 1
-%%       rồi sinh lại vòng 2 (sinh ứng viên).
-%% Muốn đổi tên thì chỉ sửa ở đây. Dàn ý ban đầu ghi "Consistency-Aware",
-%% còn docs/SLM-SQL-CAV-phuong-phap.docx ghi "Constraint-Aware".
-\newcommand{\cavfull}{Constraint-Aware Voting}
-\newcommand{\cav}{CAV}
-\newcommand{\sfrfull}{Schema-Feedback Regeneration}
-\newcommand{\sfr}{SFR}
-\newcommand{\ours}{CAV-SFR}            % tên framework gộp
-\newcommand{\best}[1]{\textbf{#1}}     % kết quả tốt nhất
-\newcommand{\second}[1]{\uline{#1}}    % kết quả tốt thứ 2
-\newcommand{\todo}[1]{\textcolor{red}{[TODO: #1]}}
-\newcommand{\flagdeg}{\textsc{Degenerate}}
-\newcommand{\flagung}{\textsc{Ungrounded}}
-\newcommand{\flagjoin}{\textsc{BadJoin}}
+%% Names of the three CAV checks
+\newcommand{\Degenerate}{\textsc{Degenerate}}
+\newcommand{\Ungrounded}{\textsc{Ungrounded}}
+\newcommand{\BadJoin}{\textsc{BadJoin}}
+\newcommand{\sqlkw}[1]{\texttt{#1}}
+\newcommand{\Exec}{\operatorname{Exec}}
+\newcommand{\Values}{\operatorname{Values}}
+\newcommand{\Tab}{\operatorname{Tab}}
+\newcommand{\Col}{\operatorname{Col}}
+\newcommand{\Key}{\operatorname{Key}}
+\newcommand{\score}{\operatorname{score}}
 
-\lstset{basicstyle=\ttfamily\small, breaklines=true, columns=fullflexible}
+\theoremstyle{thmstyleone}%
+\newtheorem{theorem}{Theorem}%
+\newtheorem{proposition}[theorem]{Proposition}%
+\theoremstyle{thmstyletwo}%
+\newtheorem{example}{Example}%
+\newtheorem{remark}{Remark}%
+\theoremstyle{thmstylethree}%
+\newtheorem{definition}{Definition}%
 
 \raggedbottom
 
-%% Cho phép nhiều bảng/hình hơn trên một trang để float không bị đẩy xa
-%% đoạn văn nhắc tới chúng.
-\renewcommand{\topfraction}{0.85}
-\renewcommand{\bottomfraction}{0.6}
-\renewcommand{\textfraction}{0.1}
-\renewcommand{\floatpagefraction}{0.75}
-\setcounter{topnumber}{3}
-\setcounter{bottomnumber}{2}
-\setcounter{totalnumber}{4}
-
 \begin{document}
 
-%% Title: 10–15 từ, có tên cả hai phương pháp (10 từ).
-\title[\cav{} and \sfr{} for SLM Text-to-SQL]{\cavfull{} and \sfrfull{} for Small Language Model Text-to-SQL}
+\title[CAV-SFR for Small Language Model Text-to-SQL]{Constraint-Aware Voting and Schema-Feedback Regeneration for Small Language Model Text-to-SQL}
 
-%% ---------- Tác giả ----------
-%% Tên viết không dấu, thứ tự Tên đệm + Tên trước, Họ sau (fnm = tên, sur = họ),
-%% theo cách tạp chí quốc tế và Scopus hiển thị. pdflatex mặc định không in
-%% được dấu chồng như "ầ" trong "Trần".
-%% \author* = tác giả liên hệ (corresponding author).
-%% \equalcont = chú thích "đóng góp ngang nhau" cho 3 sinh viên.
-%% Email sinh viên theo mẫu <Tên><chữ đầu Họ, Đệm>.B23CN<3 số cuối MSV>@stu.ptit.edu.vn
-%%   Trần Nhật Minh  B23DCCN565, Lê Xuân Cường B23DCCN111, Nguyễn Mạnh Vũ B23DCCN944.
-%% Thầy hướng dẫn Hoàng Mạnh Cường đứng cuối (thông lệ cho người hướng dẫn).
-\author*[1]{\fnm{Nhat Minh} \sur{Tran}}\email{MinhTN.B23CN565@stu.ptit.edu.vn}
+\author[1]{\fnm{Minh Nhat} \sur{Tran}}\email{MinhTN.B23CN565@stu.ptit.edu.vn \textcolor{black}{(Minh Nhat Tran)}}
 \equalcont{These authors contributed equally to this work.}
-\author[1]{\fnm{Xuan Cuong} \sur{Le}}\email{CuongLX.B23CN111@stu.ptit.edu.vn}
+
+\author[1]{\fnm{Cuong Xuan} \sur{Le}}\email{CuongLX.B23CN111@stu.ptit.edu.vn \textcolor{black}{(Cuong Xuan Le)}}
 \equalcont{These authors contributed equally to this work.}
-\author[1]{\fnm{Manh Vu} \sur{Nguyen}}\email{VuNM.B23CN944@stu.ptit.edu.vn}
+
+\author[1]{\fnm{Vu Manh} \sur{Nguyen}}\email{VuNM.B23CN944@stu.ptit.edu.vn \textcolor{black}{(Vu Manh Nguyen)}}
 \equalcont{These authors contributed equally to this work.}
-\author[1]{\fnm{Manh Cuong} \sur{Hoang}}\email{cuonghm1@ptit.edu.vn}  % TODO: email thật của thầy
 
-\affil*[1]{\orgdiv{Faculty of Information Technology 1}, \orgname{Posts and Telecommunications Institute of Technology}, \orgaddress{\city{Hanoi}, \country{Vietnam}}}
+\author*[1]{\fnm{Cuong Manh} \sur{Hoang}}\email{cuonghm1@ptit.edu.vn \textcolor{black}{(Cuong Manh Hoang)}}
 
-%% ---------- Abstract: 150–250 từ ----------
-\abstract{\input{sections/00-abstract}}
+\affil*[1]{\orgdiv{Faculty of Information Technology}, \orgname{Posts and Telecommunications Institute of Technology}, \orgaddress{\street{96A Tran Phu Street, Ha Dong Ward}, \city{Hanoi}, \postcode{12100}, \country{Vietnam}}}
 
-%% 4–6 keywords
-\keywords{Text-to-SQL, Small language models, Self-consistency, Candidate selection, Schema linking, Database constraints}
+\abstract{Small language models (SLMs) make Text-to-SQL affordable to deploy, but they depend on sampling many SQL candidates and selecting one by execution-based majority voting. Both steps are weak: with 64 samples per question, a correct query appears in the candidate pool for more than 83\% of BIRD development questions, yet majority voting with SLM-SQL-1.5B reaches only 62.3\% execution accuracy (EX), because a small model often repeats the same mistake and generates every candidate from the full, noisy schema. We propose CAV-SFR, a training-free framework with two complementary methods. The first, Constraint-Aware Voting (CAV), applies three database-grounded checks that flag candidates returning empty or all-NULL results, comparing a column with a literal absent from it, or joining key columns without a declared foreign key; only the least-flagged candidates vote. The second, Schema-Feedback Regeneration (SFR), prunes the schema to the tables and columns used by first-round candidates and spends half of the sampling budget on this pruned schema, without extra samples. On BIRD, combining CAV and SFR raises the voting accuracy of SLM-SQL from 53.9 to 62.4, from 56.7 to 64.7, and from 62.3 to 67.7 EX for the 0.6B, 1.3B, and 1.5B models, respectively. It outperforms the corrective self-consistency pipeline by 3.4 to 4.0 points for the two smaller models and matches it for the largest, without a trained merge model and at a few milliseconds of checking per candidate. The code is available at \url{https://github.com/mairiiscodin/SLM-PRJ}.}
+
+\keywords{Text-to-SQL, Small language models, Candidate selection}
 
 \maketitle
 
-\input{sections/01-introduction}
-\input{sections/02-related-work}
-\input{sections/03-method}
-\input{sections/04-experiments}
-\input{sections/05-conclusion}
+%%=========================================================================
+\section{Introduction}\label{sec:intro}
+
+Text-to-SQL translates a natural-language question into an executable SQL query over a relational database \citep{yu2018spider,li2023bird}. It allows users without programming skills to query business, scientific, and administrative data, and it is a core component of natural-language interfaces to databases and of data-analysis assistants \citep{hong2024next}. Large language models (LLMs) have made the task far more accurate \citep{rajkumar2022evaluating}, but sending every question, together with the schema and sample values of a database, to a proprietary model is costly and slow, and it is often not allowed when the data are confidential. Small language models (SLMs) with one or two billion parameters can instead run on a single commodity GPU inside an organization, which makes them attractive for on-premise deployment, provided that their accuracy can be brought close to that of larger models.
+
+Recent LLM-based systems decompose the task into schema linking, generation, and self-correction \citep{pourreza2023din,wang2025macsql,talaei2024chess}, or combine several generators with a learned selector \citep{gao2024text,pourreza2025chase}, but they depend on proprietary models with tens or hundreds of billions of parameters. SLM-SQL \citep{sheng2025slm} shows that models with 0.5B to 1.5B parameters can be competitive when they are trained with supervised fine-tuning and reinforcement learning and decoded by sampling many candidates, executing them, and returning the result chosen by self-consistency voting \citep{wang2023selfconsistency}, optionally revised by a merge model \citep{sheng2025csc}.
+
+This inference pipeline has two weaknesses. First, the selection step discards much of what the model generates: with 64 samples per question on BIRD \citep{li2023bird}, SLM-SQL-1.5B produces at least one correct query for 83.3\% of the questions, yet majority voting returns a correct result for only 62.3\%, because a small model tends to repeat the same mistake, such as a misspelled filter value or a join on the wrong key, so that the wrong answer collects most of the votes. The merge-revision model of CSC-SQL \citep{sheng2025csc} recovers part of this gap, but it requires a second trained model and another generation pass. Second, the generation step gives every sample the full database schema, which on BIRD contains many tables, columns, and example values that are irrelevant to the question; as a result, only 51.3\% of the individual samples of SLM-SQL-1.5B are correct.
+
+To address these issues, we propose CAV-SFR, a training-free framework consisting of two complementary methods. The first, Constraint-Aware Voting (CAV), targets candidate selection. It checks each executable candidate against the database for three signs of error: an empty or all-NULL result, a string literal that does not occur in the column it is compared with, and a join on two key columns without a declared foreign key. Only the least-flagged candidates take part in the vote, and the checks need no gold query, training, or additional model. The second, Schema-Feedback Regeneration (SFR), targets candidate generation. It spends half of the sampling budget on the full schema and prunes the schema to the tables and columns used by these first-round candidates, together with their primary and foreign keys, which keeps about 21\% of the columns. The other half is spent on the pruned schema, and the final vote covers both rounds, so the total number of samples does not change. On the BIRD development set, CAV-SFR raises the accuracy of SLM-SQL from 53.9, 56.7, and 62.3 to 62.4, 64.7, and 67.7 execution accuracy (EX) for the 0.6B, 1.3B, and 1.5B models, respectively; it outperforms the corrective self-consistency pipeline by 3.4 to 4.0 points for the two smaller models and is on par with it for the largest one, without using a merge model.
+
+The main contributions of this paper are summarized as follows:
+\begin{itemize}
+\item We propose CAV-SFR, a training-free inference framework for SLM-based Text-to-SQL that improves both how candidates are generated and how the final query is selected, without additional models, training data, or gold annotations.
+\item We introduce CAV, which flags candidates with three database-grounded checks (degenerate result, ungrounded literal, and undeclared key join) and restricts majority voting to the least-flagged candidates. On BIRD, CAV alone improves majority voting over the same 64 candidates by 5.1 to 6.9 EX points, at a cost of a few milliseconds per candidate.
+\item We introduce SFR, which prunes the schema to the elements used by first-round candidates and regenerates on the pruned schema under the same sampling budget. The second round raises the per-sample accuracy of SLM-SQL-1.5B from 51.3\% to 54.1\%, and adding SFR to CAV yields a further 0.3 to 1.6 EX points.
+\item Experiments on BIRD and Spider with three SLM-SQL models (0.6B, 1.3B, and 1.5B) show that the gains of CAV-SFR on BIRD are statistically significant against majority voting for all three models and against the merge-revision pipeline for the two smaller ones, and that they concentrate on moderate and challenging questions; we also analyze why the gains are small on the easier Spider benchmark.
+\end{itemize}
+
+%%=========================================================================
+\section{Related Work}\label{sec:related}
+
+\subsection{Schema Linking and Pruning}\label{sec:rel-schema}
+
+Schema linking identifies the tables and columns that a question refers to, and it has long been recognized as a central difficulty of cross-domain Text-to-SQL; early parsers such as RAT-SQL \citep{wang2020ratsql} learned it jointly with parsing inside the encoder. RESDSQL \citep{li2023resdsql} decouples the two steps with a cross-encoder that ranks schema items and passes only the top-ranked ones to the parser, which shortens the input but requires a separately trained classifier whose recall errors cannot be recovered later. DIN-SQL \citep{pourreza2023din} and CHESS \citep{talaei2024chess} replace the trained classifier with prompted large language models (LLMs) that select relevant tables, columns, and values, at the cost of several additional calls to a large model for every question. DTS-SQL \citep{pourreza2024dts} brings this decomposition to small models by fine-tuning one model for schema linking and another for SQL generation, which doubles the training effort. \citet{maamari2024death} then observed that strong reasoning models can work directly on the full schema and that aggressive pruning mainly hurts recall; this conclusion, however, relies on models with long, robust context windows that small models lack. RSL-SQL \citep{cao2024rsl} and SQL-to-Schema \citep{yang2024sqltoschema} reduce the recall risk by reading the schema off a preliminary query: they generate a query on the full schema, extract the tables and columns it uses, and generate again on the reduced schema. Both, however, read the schema from a single preliminary query and need extra steps to reconcile it with the regenerated one. RSL-SQL uses an LLM-based selection followed by self-correction, SQL-to-Schema uses further generation rounds with voting, and both were evaluated with large models such as GPT-4o and CodeLlama-34B.
+
+SFR also reads the pruned schema off the model's own queries, but it differs from RSL-SQL and SQL-to-Schema in three respects. First, it takes the union of the tables and columns referenced by all executable first-round candidates rather than by one preliminary query, which makes the pruned schema tolerant to the mistakes of individual candidates. Second, the first-round candidates, which see the full schema, remain in the final voting pool, so a column wrongly removed by pruning does not make the question unanswerable, and no separate step is needed to choose between the two rounds. Third, the second round uses half of the original sample budget, so SFR needs no classifier, no extra model, no additional LLM call, and no additional samples.
+
+\subsection{Execution-Based Voting and Candidate Selection}\label{sec:rel-voting}
+
+Sampling several candidates and selecting one of them is a standard way to trade computation for accuracy in code generation. Execution-guided decoding \citep{wang2018robust} discards partial queries that fail to execute or return empty results, and PICARD \citep{scholak2021picard} rejects tokens that would make the query unparsable; both, however, only remove clearly broken queries and cannot rank the remaining valid ones. Self-consistency \citep{wang2023selfconsistency} and its execution-based form for programs \citep{shi2022natural} group candidates by their outputs and return the most frequent one; this works when errors are scattered, but fails when a model repeats the same mistake, so that the wrong answer obtains the majority. LEVER \citep{ni2023lever} and CodeT \citep{chen2023codet} add a learned verifier or generated test cases to re-rank candidates, which introduces either labeled training data or another generation step. CHASE-SQL \citep{pourreza2025chase} and MCS-SQL \citep{lee2025mcs} select among candidates with a fine-tuned pairwise selector or with a prompted LLM, both of which rely on large models. CSC-SQL \citep{sheng2025csc} lets a merge-revision model trained by reinforcement learning compare the two most-voted candidates and write a final query, but it still requires a second trained model and an extra generation pass.
+
+CAV targets the same failure of majority voting with a cheaper source of evidence: the database itself. Language models do not reliably correct their own reasoning without external feedback \citep{huang2024large}, and the database provides such feedback at almost no cost. Each candidate is checked against the data and the declared constraints of the database, so that a popular but suspicious answer, such as one that filters on a value that does not exist, loses its vote before the vote is counted. The checks need no labels, no training, and no additional model, and they take a few milliseconds per candidate.
+
+\subsection{Small Language Models for Text-to-SQL}\label{sec:rel-slm}
+
+Most state-of-the-art Text-to-SQL systems are built on proprietary LLMs \citep{gao2024text,wang2025macsql,pourreza2025chase}, whose cost, latency, and data-privacy constraints limit their use in practice \citep{hong2024next}. CodeS \citep{li2024codes} showed that open models with 1B to 15B parameters can be competitive after incremental pre-training on SQL-related corpora, but this pre-training is expensive and its smallest models remain far behind larger ones. OmniSQL \citep{li2025omnisql} removed the shortage of training data by synthesizing millions of Text-to-SQL examples, yet its released models start from 7B parameters. SLM-SQL \citep{sheng2025slm} pushed the scale further down to 0.5B--1.5B parameters by combining supervised fine-tuning on synthesized data with reinforcement learning \citep{shao2024deepseekmath}, and, at inference time, relies on sampling with self-consistency voting followed by an optional merge-revision model. Even with these improvements, the gap between the oracle accuracy of the sampled pool and the accuracy actually selected remains large for SLMs, and every sample is still generated from the full, long schema, which keeps growing in recent benchmarks such as Spider 2.0 \citep{lei2025spider2}, whose enterprise databases often have more than 1,000 columns.
+
+CAV-SFR addresses this remaining gap at inference time without changing the weights of the SLM. SFR improves the candidate pool by letting half of the samples see a schema pruned to what the model itself has used, and CAV improves the choice within that pool by removing database-inconsistent candidates from the vote. The two methods are independent of the training procedure and can be added to any sampling-based SLM pipeline.
+
+%%=========================================================================
+\section{Proposed Method}\label{sec:method}
+
+Figure~\ref{fig:overview} gives an overview of CAV-SFR, which improves the two stages of sampling-based SLM Text-to-SQL: candidate selection with CAV and candidate generation with SFR. Section~\ref{sec:prelim} formalizes the task and the baseline sampling-and-voting pipeline. Section~\ref{sec:cav} introduces Constraint-Aware Voting. Section~\ref{sec:sfr} introduces Schema-Feedback Regeneration. Section~\ref{sec:overall} combines both methods into the complete inference procedure.
+
+\subsection{Preliminaries}\label{sec:prelim}
+
+\subsubsection*{Task definition.}
+Given a natural-language question $q$, a database $\mathcal{D}$ with schema $\mathcal{S}$, and optional external knowledge $e$, Text-to-SQL aims to produce a SQL query $y$ whose execution result $\Exec(y,\mathcal{D})$ matches that of the gold query $y^{*}$.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.9\textwidth]{fig1.pdf}
+\caption{Overview of CAV-SFR at inference time with a frozen SLM. (1) SFR samples $N_1$ candidates on the full schema, prunes the schema to the tables and columns used by the executable ones (Eq.~\eqref{eq:prune}), and samples $N_2$ more candidates on the pruned schema; candidates from both rounds enter the pool. (2) CAV executes and clusters the pooled candidates, flags them with three database checks, keeps the least-flagged ones, and returns a query from the cluster with the highest weighted vote (Eq.~\eqref{eq:score}). On BIRD, $N_1=N_2=32$ and $w=1$.}\label{fig:overview}
+\end{figure}
+
+\subsubsection*{Sampling-based generation.}
+Following SLM-SQL \citep{sheng2025slm}, an SLM $\mathcal{M}_\theta$ samples $N$ candidates
+\begin{equation}
+\mathcal{C}=\{y_1,\dots,y_N\},\qquad y_i\sim\mathcal{M}_\theta(\cdot\mid q,\mathcal{S},e;T),\label{eq:sample}
+\end{equation}
+where $T$ is the sampling temperature. The prompt lists the \sqlkw{CREATE TABLE} statement of every table in $\mathcal{S}$, a few example values per column, the evidence $e$, and the question, and the model answers with a reasoning trace followed by the SQL query (Section~\ref{sec:settings}). The baseline uses the full schema $\mathcal{S}$ for every sample, with $T=0.8$ and $N=64$ on BIRD.
+
+\subsubsection*{Execution-based self-consistency.}
+Each executable candidate is run on $\mathcal{D}$ to obtain $r_i=\Exec(y_i,\mathcal{D})$. Candidates that fail to execute or exceed the time limit are discarded, and the remaining ones are grouped into clusters $\{G_1,\dots,G_K\}$ of identical results, where two results are identical if they contain the same set of rows. The baseline returns a query from the largest cluster:
+\begin{equation}
+\hat{y}_{\mathrm{vote}}\in\arg\max_{G_k}|G_k|.\label{eq:vote}
+\end{equation}
+Ties are broken in favor of the cluster whose first member was sampled earliest. This pipeline has two weaknesses. In selection, the correct query is often in $\mathcal{C}$ but loses the vote, because an SLM repeats the same mistake (Section~\ref{sec:cav}). In generation, every sample is conditioned on the full, long schema, which lowers the fraction of correct candidates (Section~\ref{sec:sfr}).
+
+\subsection{Constraint-Aware Voting}\label{sec:cav}
+
+CAV attaches three binary flags to every executable candidate $y_i$, which we refer to as \Degenerate, \Ungrounded, and \BadJoin. Each flag can be computed from the database alone, without gold queries or an extra model.
+
+\subsubsection*{Degenerate result (\Degenerate).}
+The first flag marks a candidate whose result is empty or contains only NULL values:
+\begin{equation}
+f_{\mathrm{deg}}(y_i)=\mathbf{1}\left[\,r_i=\emptyset\ \vee\ \text{every cell of } r_i \text{ is NULL}\,\right].\label{eq:deg}
+\end{equation}
+
+\subsubsection*{Ungrounded literal (\Ungrounded).}
+Let $\mathcal{L}(y_i)$ be the set of pairs $(c,v)$ in which a string literal $v$ is compared with column $c$ through \sqlkw{=} or \sqlkw{IN}. Then
+\begin{equation}
+f_{\mathrm{ung}}(y_i)=\mathbf{1}\left[\,\exists (c,v)\in\mathcal{L}(y_i):\ v\notin\Values(c,\mathcal{D})\,\right].\label{eq:ung}
+\end{equation}
+Column references are resolved through table aliases with a SQL parser, and each pair is tested with a single lookup of the form \sqlkw{SELECT 1 FROM} $t$ \sqlkw{WHERE} $c$\sqlkw{=? LIMIT 1}. The comparison is case-sensitive, as in SQLite, so a literal that differs from the stored value only in capitalization is also flagged. Only equality and \sqlkw{IN} predicates are checked, because a pattern in \sqlkw{LIKE} or a range bound need not occur in the column.
+
+\subsubsection*{Undeclared key join (\BadJoin).}
+Let $\mathcal{J}(y_i)$ be the set of equi-join pairs $(a,b)$ in \sqlkw{JOIN ... ON} clauses, $\mathcal{K}$ the set of primary- and foreign-key columns, and $\mathcal{R}$ the declared foreign-key relations read via \sqlkw{PRAGMA}. Then
+\begin{equation}
+f_{\mathrm{join}}(y_i)=\mathbf{1}\left[\,\exists (a,b)\in\mathcal{J}(y_i):\ a,b\in\mathcal{K}\ \wedge\ (a,b)\notin\mathcal{R}\,\right].\label{eq:join}
+\end{equation}
+
+\subsubsection*{Constraint-aware voting.}
+The total flag count is $F(y_i)=\sum_k f_k(y_i)$ with $k\in\{\mathrm{deg},\mathrm{ung},\mathrm{join}\}$. Rather than discarding flagged candidates, CAV keeps the least-flagged subset
+\begin{equation}
+\mathcal{C}^{\star}=\{\,y_i\in\mathcal{C}: F(y_i)=m\,\},\qquad m=\min_{y_j\in\mathcal{C}}F(y_j),\label{eq:least}
+\end{equation}
+and applies majority voting (Eq.~\eqref{eq:vote}) only to the clusters restricted to $\mathcal{C}^{\star}$. For example, if five flagged candidates return the same wrong result and three unflagged candidates return the correct one, majority voting selects the wrong result by 5 votes to 3, whereas CAV votes only among the three unflagged candidates and selects the correct result. Because $\mathcal{C}^{\star}$ is never empty, CAV always returns an answer, even when every candidate is flagged. A flag thus acts as a soft constraint: a flagged candidate is outvoted only when an unflagged alternative exists, which matters because each check can fire on correct queries, for instance when the gold result itself is empty. The flags are counted with equal weight and no threshold is tuned, so CAV has no hyperparameter; Section~\ref{sec:checks} measures the precision of each flag and the effect of removing it.
+
+\subsection{Schema-Feedback Regeneration}\label{sec:sfr}
+
+SFR splits the sampling budget $N$ into two rounds of $N_1$ and $N_2$ samples ($N_1+N_2=N$).
+
+\subsubsection*{Round 1: full-schema generation.}
+The SLM first samples $\mathcal{C}_1=\{y_i\}_{i=1}^{N_1}$ on the full schema $\mathcal{S}$, as in Eq.~\eqref{eq:sample}, and executes them on $\mathcal{D}$. Let $\mathcal{C}_1^{\mathrm{exec}}\subseteq\mathcal{C}_1$ be the candidates that execute successfully.
+
+\subsubsection*{Schema feedback.}
+For a query $y$, let $\Tab(y)$ and $\Col(y)$ denote the tables and columns it references. The pruned schema keeps every table and column used by at least one executable first-round candidate, together with the key columns that connect the retained tables:
+\begin{equation}
+\mathcal{S}'=\bigcup_{y\in\mathcal{C}_1^{\mathrm{exec}}}\bigl(\Tab(y)\cup\Col(y)\bigr)\ \cup\ \Key\Bigl(\bigcup_{y\in\mathcal{C}_1^{\mathrm{exec}}}\Tab(y)\Bigr),\label{eq:prune}
+\end{equation}
+where $\Key(\cdot)$ returns the primary- and foreign-key columns of the given tables. References are extracted with a SQL parser that resolves aliases, and a column is kept when it is named anywhere in the query or is a primary or foreign key of a kept table, so that the joins needed by the question remain expressible. The union over many samples makes $\mathcal{S}'$ tolerant to errors of individual candidates: a table that only a minority of the first-round queries use is still retained. If no first-round candidate executes or can be parsed, $\mathcal{S}'$ falls back to the full schema $\mathcal{S}$, and round~2 reduces to ordinary sampling.
+
+\subsubsection*{Round 2: pruned-schema generation.}
+The SLM then samples $\mathcal{C}_2=\{y'_j\}_{j=1}^{N_2}$ with $y'_j\sim\mathcal{M}_\theta(\cdot\mid q,\mathcal{S}',e;T)$, using the same prompt template in which $\mathcal{S}$ is replaced by $\mathcal{S}'$ and the example values are omitted. The second-round samples are drawn with a different random seed from the first round, so that they are not copies of first-round samples. On BIRD dev, $\mathcal{S}'$ keeps on average 21\% of the columns and shortens the prompt to about 34\% of its original length; for SLM-SQL-1.5B, this raises the per-sample accuracy from 51.3\% on the full schema to 54.1\% on the pruned schema.
+
+\subsubsection*{Pool merging.}
+The final pool is $\mathcal{C}=\mathcal{C}_1\cup\mathcal{C}_2$. Keeping the full-schema candidates of round~1 protects the questions for which pruning removes a required column (8.2\% of BIRD dev questions): for them, the correct query can still come from round~1. In the vote, each candidate receives a weight $\omega(y)=1$ if $y\in\mathcal{C}_1$ and $\omega(y)=w$ if $y\in\mathcal{C}_2$, and the final query is taken from the cluster with the highest score
+\begin{equation}
+\score(G_k)=\sum_{y\in G_k\cap\mathcal{C}^{\star}}\omega(y).\label{eq:score}
+\end{equation}
+All flags are computed on the merged pool, so $\mathcal{C}^{\star}$ may contain candidates from both rounds. We fix $w=1$, which treats the two rounds equally and needs no tuning, and analyze other values of $w$ in Section~\ref{sec:ablation}. We use $N_1=N_2=32$ on BIRD, so that the total budget equals the 64 samples of the baseline.
+
+\begin{algorithm}[t]
+\caption{Inference with CAV-SFR}\label{alg:cavsfr}
+\begin{algorithmic}[1]
+\Require question $q$, evidence $e$, database $\mathcal{D}$, schema $\mathcal{S}$, SLM $\mathcal{M}_\theta$, budgets $N_1,N_2$, weight $w$
+\Ensure final SQL query $\hat{y}$
+\State $\mathcal{C}_1\gets$ sample $N_1$ queries from $\mathcal{M}_\theta(\cdot\mid q,\mathcal{S},e)$ \Comment{SFR round 1}
+\State Execute $\mathcal{C}_1$ on $\mathcal{D}$; build $\mathcal{S}'$ from $\mathcal{C}_1^{\mathrm{exec}}$ \Comment{Eq.~\eqref{eq:prune}}
+\If{no candidate in $\mathcal{C}_1$ executes or can be parsed}
+  \State $\mathcal{S}'\gets\mathcal{S}$ \Comment{fall back to the full schema}
+\EndIf
+\State $\mathcal{C}_2\gets$ sample $N_2$ queries from $\mathcal{M}_\theta(\cdot\mid q,\mathcal{S}',e)$ \Comment{SFR round 2}
+\State $\mathcal{C}\gets\mathcal{C}_1\cup\mathcal{C}_2$; execute and keep the executable candidates
+\For{each $y_i\in\mathcal{C}$}
+  \State $F(y_i)\gets f_{\mathrm{deg}}(y_i)+f_{\mathrm{ung}}(y_i)+f_{\mathrm{join}}(y_i)$ \Comment{CAV, Eqs.~\eqref{eq:deg}--\eqref{eq:join}}
+\EndFor
+\State $\mathcal{C}^{\star}\gets\{y_i: F(y_i)=\min_j F(y_j)\}$ \Comment{Eq.~\eqref{eq:least}}
+\State $\hat{y}\gets$ query from the result cluster of $\mathcal{C}^{\star}$ with the largest weighted vote \Comment{Eq.~\eqref{eq:score}}
+\State \Return $\hat{y}$
+\end{algorithmic}
+\end{algorithm}
+
+\subsection{Overall Inference Procedure}\label{sec:overall}
+
+Algorithm~\ref{alg:cavsfr} summarizes the complete inference procedure of CAV-SFR. SFR produces a two-round candidate pool with the same total budget $N$ as the baseline, and CAV selects the final query from this pool. Neither step requires training, gold queries, or a model other than the original SLM.
+
+%%=========================================================================
+\section{Experiments and Results}\label{sec:experiments}
+
+\subsection{Experimental Settings}\label{sec:settings}
+
+\subsubsection*{Datasets.}
+We evaluate on two public cross-domain benchmarks and, as in the SLM-SQL study \citep{sheng2025slm}, report results on their development sets. BIRD \citep{li2023bird} contains large databases with noisy values from 37 professional domains. Its development set has 1,534 questions over 11 databases, labeled as simple (925), moderate (464), or challenging (145), and every question comes with a short external-knowledge statement, called the evidence. Spider \citep{yu2018spider} is the standard cross-domain benchmark; its development set has 1,034 questions over 20 databases, which are smaller and cleaner than those of BIRD and come without evidence.
+
+\subsubsection*{Baselines.}
+All methods start from the same released SLM-SQL checkpoints, so that the comparison isolates the inference procedure. We compare CAV-SFR with three baselines: (i) SLM-SQL with execution-based majority voting (self-consistency, SC) over the same candidates \citep{wang2023selfconsistency}; (ii) SLM-SQL followed by the merge-revision step of CSC-SQL \citep{sheng2025csc}, which we run with the authors' code and their released merge models, CscSQL-Merge-Qwen2.5-Coder-0.5B-Instruct for the 0.6B and 1.3B models and CscSQL-Merge-Qwen2.5-Coder-1.5B-Instruct for the 1.5B model, drawing 8 merge samples from the two most-voted result clusters; and (iii) the SLM-SQL + CSC results reported by \citet{sheng2025slm}. Our reproduction of (ii) is 0.4 to 1.1 points below the reported numbers on BIRD. We list both, and we test significance only against our reproduction, for which per-question outcomes are available.
+
+\subsubsection*{Implementation details.}
+We use SLM-SQL-0.6B, SLM-SQL-1.3B, and SLM-SQL-1.5B, which \citet{sheng2025slm} trained from Qwen3-0.6B \citep{yang2025qwen3}, DeepSeek-Coder-1.3B-Instruct \citep{guo2024deepseekcoder}, and Qwen2.5-Coder-1.5B-Instruct \citep{hui2024qwen25coder}, respectively. Candidates are generated with vLLM \citep{kwon2023vllm} in FP16 with temperature $T=0.8$, top-$p$ of 1.0, at most 1,024 new tokens, and prompts truncated to 7,000 tokens. We use an OmniSQL-style prompt \citep{li2025omnisql}: it lists the \sqlkw{CREATE TABLE} statements with up to six example values per column, retrieved with BM25 \citep{robertson2009bm25}, followed by the evidence and the question, and the model writes its reasoning inside \sqlkw{<think>} tags and the final query inside \sqlkw{<answer>} tags. On BIRD, every question receives $N=64$ samples. Majority voting, CSC, and CAV use 64 samples drawn from the full schema with seed 42. SFR reuses the first $N_1=32$ of these samples as its first round and draws $N_2=32$ samples from the pruned schema with seed $42+300{,}000$, so every method uses the same budget of 64 samples. On Spider, every question receives 16 samples, split into $8+8$ for SFR. Queries are executed on SQLite with a 30-second timeout, and CAV parses candidates with the \texttt{sqlglot} library to resolve table aliases, literals, and join conditions. All runs use Kaggle with two NVIDIA T4 GPUs, each serving half of the questions, and each model is run once with a fixed seed; Section~\ref{sec:main} estimates the variability that remains.
+
+\subsubsection*{Evaluation metrics.}
+We report execution accuracy (EX), the percentage of questions for which the selected query returns the same result as the gold query. On BIRD we use the evaluation script of SLM-SQL: results are compared as sets of rows, two empty results count as a match, and a query that fails or exceeds the timeout counts as wrong. On Spider, we use the execution criterion of the test-suite evaluation \citep{zhong2020semantic}: results are compared as multisets of rows up to a permutation of columns, and row order is taken into account when the gold query contains \sqlkw{ORDER BY}. We apply this criterion to the original development databases rather than to the distilled test suites, because every candidate is executed once on these databases and all selection methods compare the same cached results. A wrong query that happens to return the gold result on the original database is therefore counted as correct, so our Spider numbers may overestimate semantic accuracy \citep{zhong2020semantic}; since all methods choose from the same candidates, this bias is not specific to any of them. The Spider numbers reported by \citet{sheng2025slm} were obtained with a different evaluation procedure and are therefore not directly comparable to ours. To test whether two methods differ on the same questions, we apply the exact McNemar test \citep{mcnemar1947note} to the questions on which exactly one of the two methods is correct, with a two-sided significance level of 0.05. We also compute 95\% confidence intervals with a bootstrap over questions (10,000 resamples), both for a single EX value and for the difference between two methods evaluated on the same resampled questions.
+
+\subsection{Main Results}\label{sec:main}
+
+\subsubsection*{Results on BIRD.}
+Table~\ref{tab:bird} reports the accuracy of all methods on BIRD, and Table~\ref{tab:paired} gives the paired comparisons. CAV alone, which changes only how the same 64 candidates are voted on, improves majority voting by 6.91, 6.58, and 5.08 points for the 0.6B, 1.3B, and 1.5B models. For every model it turns far more answers from wrong to right than from right to wrong (110 versus 4, 105 versus 4, and 86 versus 8), so the checks seldom remove the correct cluster. SFR with plain majority voting gains only 0.52 to 1.89 points, and the gain is significant for the two smaller models only: a better pool does not help when a repeated error still wins the vote. Combining the two methods gives the best result for every model, 62.39, 64.67, and 67.67 EX, which is 1.63, 1.37, and 0.33 points above CAV alone and 8.54, 7.95, and 5.41 points above majority voting. The two methods are therefore complementary: SFR adds correct candidates to the pool, and CAV lets them win the vote. With CAV-SFR, the 0.6B model (62.39) is on par with the 1.5B model under majority voting (62.26). 
+Against the merge-revision pipeline reproduced from the CSC-SQL code, CAV-SFR gains 3.98 and 3.39 points for the 0.6B and 1.3B models ($p<0.001$) and 0.98 points for the 1.5B model, a difference that is not statistically significant ($p=0.105$). It also exceeds the reported CSC results by 2.87, 2.48, and 0.59 points, without a merge model, that is, without a second model of 0.5B or 1.5B parameters and its extra generation pass. The advantage narrows as the model grows, in line with the smaller gain of CAV alone for the 1.5B model, which suggests that a stronger model repeats fewer of the errors that the checks detect. Because a stratified subset of 200 development questions was used while developing the method, we repeat the comparison on the remaining 1,334 questions (last row of Table~\ref{tab:paired}); the conclusions do not change.
+
+\begin{table}[t]
+\caption{Execution accuracy (EX, \%) on the BIRD development set with 64 samples per question. The reported CSC row is taken from \citet{sheng2025slm}; all other rows are our runs with the same released SLM-SQL checkpoints. The best results are in bold and the second-best are underlined.}\label{tab:bird}
+\begin{tabular*}{\textwidth}{@{\extracolsep\fill}lccc}
+\toprule
+Method & 0.6B & 1.3B & 1.5B \\
+\midrule
+SLM-SQL + SC & 53.85 & 56.71 & 62.26 \\
+SLM-SQL + SC + CSC (reproduced) & 58.41 & 61.28 & 66.69 \\
+SLM-SQL + SC + CSC (reported) \citep{sheng2025slm} & 59.52 & 62.19 & 67.08 \\
+\midrule
+SLM-SQL + SFR (ours) & 55.15 & 58.60 & 62.78 \\
+SLM-SQL + CAV (ours) & \underline{60.76} & \underline{63.30} & \underline{67.34} \\
+SLM-SQL + CAV-SFR (ours) & \textbf{62.39} & \textbf{64.67} & \textbf{67.67} \\
+\botrule
+\end{tabular*}
+\end{table}
+
+\subsubsection*{Comparison with published models.}
+\begin{table}[ht!]
+\caption{Comparison with published text-to-SQL models on the BIRD development set (EX, \%). Except for CAV-SFR, all numbers are reported results as compiled by \citet{sheng2025slm}; the models differ in base model, prompt, and number of samples, so the numbers are given for reference only. Within each block, methods are listed in increasing order of EX. For each model size in the lower block, the best result is in bold.}\label{tab:published}
+\begin{tabular*}{\textwidth}{@{\extracolsep\fill}lllc}
+\toprule
+Method & Base model & Size & Dev EX (\%) \\
+\midrule
+\multicolumn{4}{l}{\textit{Models with 3B parameters or more}} \\
+DTS-SQL \citep{pourreza2024dts} & DeepSeek-7B & 7B & 55.80 \\
+CodeS \citep{li2024codes} & StarCoder & 15B & 58.47 \\
+CSC-SQL \citep{sheng2025csc} & XiYanSQL-QwenCoder-3B-2502 & 3B & 65.28 \\
+OmniSQL \citep{li2025omnisql} & Qwen2.5-Coder-7B-Instruct & 7B & 66.10 \\
+SQL-R1 \citep{ma2025sqlr1} & Qwen2.5-Coder-7B-Instruct & 7B & 66.60 \\
+Arctic-Text2SQL-R1 \citep{yao2026arctic} & OmniSQL-7B & 7B & 68.90 \\
+\midrule
+\multicolumn{4}{l}{\textit{Models with at most 1.5B parameters}} \\
+Qwen2.5-Coder \citep{hui2024qwen25coder} & Qwen2.5-Coder-1.5B-Instruct & 1.5B & 28.40 \\
+Prem-1B-SQL \citep{premai2024prem1b} & DeepSeek-Coder-1.3B-Instruct & 1.3B & 46.00 \\
+\midrule
+\multirow{3}{*}{\shortstack[l]{SLM-SQL + SC + CSC\\\citep{sheng2025slm}}} & Qwen3-0.6B & 0.6B & 59.52 \\
+ & DeepSeek-Coder-1.3B-Instruct & 1.3B & 62.19 \\
+ & Qwen2.5-Coder-1.5B-Instruct & 1.5B & 67.08 \\
+\midrule
+\multirow{3}{*}{SLM-SQL + CAV-SFR (ours)} & Qwen3-0.6B & 0.6B & \textbf{62.39} \\
+ & DeepSeek-Coder-1.3B-Instruct & 1.3B & \textbf{64.67} \\
+ & Qwen2.5-Coder-1.5B-Instruct & 1.5B & \textbf{67.67} \\
+\botrule
+\end{tabular*}
+\end{table}
+Table~\ref{tab:published} places these results among published text-to-SQL models on BIRD, using the numbers reported in the original papers as compiled by \citet{sheng2025slm}. These models differ in base model, prompt, and number of samples, so this comparison is indicative only. Among models with at most 1.5B parameters, CAV-SFR gives the best result at each size. With 1.5B parameters, it exceeds every listed model of 3B to 15B parameters except Arctic-Text2SQL-R1 \citep{yao2026arctic} (67.67 against 68.90), which trains a 7B model with reinforcement learning, and even the 0.6B model is more accurate than CodeS (15B) and DTS-SQL (7B).
+
+
+
+\subsubsection*{Variability.}
+Each model was sampled once, so we estimate the variability of these results in two ways. First, the bootstrap interval of a single EX value spans about $\pm2.4$ points, for example $[65.38, 69.95]$ for CAV-SFR with the 1.5B model. The paired intervals in Table~\ref{tab:paired} are much narrower, because both methods are evaluated on the same questions, and they exclude zero for every comparison except SFR against majority voting and CAV-SFR against CSC for the 1.5B model, in agreement with the McNemar tests. Second, to estimate the effect of the sampling seed without new runs, we split the 64 full-schema samples of the 1.5B model at random into two disjoint halves of 32 samples, 50 times, and treat each half as a separate run. Across these runs, EX has a standard deviation of 0.39 points for majority voting and 0.35 points for CAV, and the gain of CAV over majority voting ranges from 3.59 to 5.54 points, with a mean of 4.77. The differences between CAV and majority voting on BIRD are thus much larger than the variation due to sampling.
+\begin{table}[t]
+\caption{Paired comparisons on the BIRD development set. $\Delta$ is the difference in EX points, CI its bootstrap 95\% confidence interval, L/W the number of questions that the first method loses and wins against the second, and $p$ the $p$-value of the exact McNemar test. SC denotes majority voting and CSC the reproduced merge-revision pipeline. The last block excludes the 200 questions used during development (1,334 questions).}\label{tab:paired}
+\begin{tabular*}{\textwidth}{@{\extracolsep\fill}llcccc}
+\toprule
+Comparison & Model & $\Delta$ & 95\% CI & L/W & $p$ \\
+\midrule
+\multirow{3}{*}{CAV vs.\ SC} & 0.6B & $+6.91$ & $[5.61, 8.28]$ & 4/110 & $<0.001$ \\
+ & 1.3B & $+6.58$ & $[5.35, 7.89]$ & 4/105 & $<0.001$ \\
+ & 1.5B & $+5.08$ & $[3.91, 6.32]$ & 8/86 & $<0.001$ \\
+\midrule
+\multirow{3}{*}{SFR vs.\ SC} & 0.6B & $+1.30$ & $[0.26, 2.35]$ & 23/43 & 0.019 \\
+ & 1.3B & $+1.89$ & $[0.78, 3.00]$ & 21/50 & 0.001 \\
+ & 1.5B & $+0.52$ & $[-0.52, 1.56]$ & 29/37 & 0.389 \\
+\midrule
+\multirow{3}{*}{CAV-SFR vs.\ SC} & 0.6B & $+8.54$ & $[6.98, 10.10]$ & 17/148 & $<0.001$ \\
+ & 1.3B & $+7.95$ & $[6.45, 9.52]$ & 15/137 & $<0.001$ \\
+ & 1.5B & $+5.41$ & $[4.04, 6.84]$ & 22/105 & $<0.001$ \\
+\midrule
+\multirow{3}{*}{CAV-SFR vs.\ CSC} & 0.6B & $+3.98$ & $[2.61, 5.28]$ & 26/87 & $<0.001$ \\
+ & 1.3B & $+3.39$ & $[2.15, 4.63]$ & 21/73 & $<0.001$ \\
+ & 1.5B & $+0.98$ & $[-0.13, 2.09]$ & 30/45 & 0.105 \\
+\midrule
+\multicolumn{6}{l}{\textit{Held-out questions only (1,334)}} \\
+\multirow{3}{*}{CAV-SFR vs.\ CSC} & 0.6B & $+3.82$ & $[2.40, 5.32]$ & 24/75 & $<0.001$ \\
+ & 1.3B & $+3.37$ & $[2.02, 4.72]$ & 19/64 & $<0.001$ \\
+ & 1.5B & $+0.90$ & $[-0.30, 2.02]$ & 26/38 & 0.169 \\
+\botrule
+\end{tabular*}
+\end{table}
+\subsubsection*{Results by difficulty.}
+\begin{table}[t]
+\caption{EX (\%) on BIRD dev by difficulty level for the reproduced SLM-SQL + SC + CSC pipeline (CSC) and CAV-SFR. The number of questions is given in parentheses. The better result of each pair is in bold.}\label{tab:difficulty}
+\begin{tabular*}{\textwidth}{@{\extracolsep\fill}lcccccc}
+\toprule
+ & \multicolumn{2}{c}{0.6B} & \multicolumn{2}{c}{1.3B} & \multicolumn{2}{c}{1.5B} \\
+\cmidrule{2-3}\cmidrule{4-5}\cmidrule{6-7}
+Difficulty & CSC & CAV-SFR & CSC & CAV-SFR & CSC & CAV-SFR \\
+\midrule
+Simple (925) & 66.27 & \textbf{69.41} & 69.19 & \textbf{71.14} & 73.30 & \textbf{74.27} \\
+Moderate (464) & 48.92 & \textbf{53.23} & 52.16 & \textbf{57.11} & 59.70 & \textbf{60.56} \\
+Challenging (145) & 38.62 & \textbf{46.90} & 40.00 & \textbf{47.59} & 46.90 & \textbf{48.28} \\
+\midrule
+Total (1,534) & 58.41 & \textbf{62.39} & 61.28 & \textbf{64.67} & 66.69 & \textbf{67.67} \\
+\botrule
+\end{tabular*}
+\end{table}
+Table~\ref{tab:difficulty} breaks down the comparison with CSC by difficulty level. For all three models the largest gain is on challenging questions (8.28, 7.59, and 1.38 points), and for the two smaller models the gain on moderate questions (4.31 and 4.95 points) is also larger than on simple ones. Challenging questions involve more joins and more filter values, which are exactly where a repeated wrong key or a misspelled value can win the vote and where the checks of CAV apply.
+
+\subsubsection*{Results on Spider.}
+Table~\ref{tab:spider} reports the results on Spider with 16 samples per question, both with the selection of each method alone (SC) and with the CSC merge model applied afterwards (+CSC). Unlike on BIRD, the differences are small and inconsistent. Without CSC, CAV-SFR is the best variant for the 1.5B model (81.24 with $w=1$ or $w=2$, 1.55 points above majority voting). CAV alone is the best for the 0.6B model (0.68 points above majority voting). For the 1.3B model, only SFR improves on majority voting, while CAV lowers it by 0.29 points. As on BIRD, the vote weight of the second round matters little: $w=2$ or $w$ selected by cross-validation changes CAV-SFR by at most 0.32 points. All changes stay within 1.6 points, that is, about 16 of the 1,034 questions, and applying the merge model afterwards changes any evaluated variant by at most 1.2 points. These changes are of the same size as the variation due to sampling. When the 16 samples of the 1.5B model are split into two halves of 8 as on BIRD, EX has a standard deviation of 0.8 points for both majority voting and CAV, and the gain of CAV ranges from $-0.19$ to 1.45 points. We therefore do not claim an improvement on Spider; Section~\ref{sec:checks} shows that two of the three checks are much less precise on this benchmark.
+
+\begin{table}[t]
+\caption{Execution accuracy (EX, \%) on the Spider development set with 16 samples per question. SC: the query selected at the self-consistency stage, by majority voting in the rows marked ``-'' (no method applied) and by the corresponding method otherwise; +CSC: the CSC merge model applied afterwards. For CAV-SFR, each cell shows the highest EX over pruned-candidate vote weights $w=1$, $w=2$, and $w$ selected by five-fold cross-validation (Section~\ref{sec:ablation}, mean over 200 random splits for cross-validation). Within each model and column, the best score is in \textbf{bold} and the second-best is \underline{underlined}.}\label{tab:spider}
+\begin{tabular*}{\textwidth}{@{\extracolsep\fill}llcc}
+\toprule
+\multirow{2}{*}{Model} & \multirow{2}{*}{Method} & \multicolumn{2}{c}{Dev EX (\%)} \\
+\cmidrule{3-4}
+ & & SC & +CSC \\
+\midrule
+\multirow{4}{*}{SLM-SQL-0.6B} & - & 75.53 & 75.92 \\
+ & CAV & \textbf{76.21} & \textbf{76.31} \\
+ & SFR & 75.24 & 75.24 \\
+ & CAV-SFR & \underline{75.93} & \underline{76.12} \\
+\midrule
+\multirow{4}{*}{SLM-SQL-1.3B} & - & \underline{78.82} & 78.05 \\
+ & CAV & 78.53 & \underline{78.43} \\
+ & SFR & \textbf{79.50} & 78.34 \\
+ & CAV-SFR & 78.53 & \textbf{78.53} \\
+\midrule
+\multirow{4}{*}{SLM-SQL-1.5B} & - & 79.69 & 80.17 \\
+ & CAV & 80.37 & 80.37 \\
+ & SFR & \underline{81.14} & \underline{80.46} \\
+ & CAV-SFR & \textbf{81.24} & \textbf{81.33} \\
+\botrule
+\end{tabular*}
+\end{table}
+
+\subsection{Ablation Study}\label{sec:ablation}
+\begin{table}[t]
+\caption{Ablation study of CAV-SFR on the BIRD development set. Each row removes or changes one part of CAV-SFR ($w=1$, 32 full-schema and 32 pruned-schema samples per question), and $\Delta$EX is its difference from CAV-SFR in EX points. ``w/o SFR'' uses 64 full-schema samples, $w$ is the vote weight of the pruned-schema candidates (Eq.~\eqref{eq:score}), CV denotes $w$ selected by five-fold cross-validation (mean over 200 random splits), and ``+ CSC'' applies the CSC merge model after the selection.}\label{tab:ablation}
+\begin{tabular*}{\textwidth}{@{\extracolsep\fill}lcccccc}
+\toprule
+ & \multicolumn{2}{c}{0.6B} & \multicolumn{2}{c}{1.3B} & \multicolumn{2}{c}{1.5B} \\
+\cmidrule{2-3}\cmidrule{4-5}\cmidrule{6-7}
+Method & EX & $\Delta$EX & EX & $\Delta$EX & EX & $\Delta$EX \\
+\midrule
+CAV-SFR ($w=1$) & 62.39 & -- & 64.67 & -- & 67.67 & -- \\
+\quad with $w=2$ & 62.58 & $+0.20$ & 64.60 & $-0.07$ & 67.73 & $+0.07$ \\
+\quad with $w$ by CV & 62.43 & $+0.04$ & 64.49 & $-0.18$ & 67.45 & $-0.22$ \\
+\quad + CSC & 62.84 & $+0.46$ & 64.73 & $+0.07$ & 67.60 & $-0.07$ \\
+\midrule
+w/o SFR & 60.76 & $-1.63$ & 63.30 & $-1.37$ & 67.34 & $-0.33$ \\
+w/o CAV & 55.15 & $-7.24$ & 58.60 & $-6.06$ & 62.78 & $-4.89$ \\
+w/o CAV and SFR & 53.85 & $-8.54$ & 56.71 & $-7.96$ & 62.26 & $-5.41$ \\
+w/o CAV and SFR, + CSC & 58.41 & $-3.98$ & 61.28 & $-3.39$ & 66.69 & $-0.98$ \\
+\botrule
+\end{tabular*}
+\end{table}
+Table~\ref{tab:ablation} isolates the contribution of each method on BIRD for all three models. The first row is CAV-SFR with its default configuration, and each following row changes one part of it: the vote weight $w$, the CSC merge model added after the selection, or the removal of SFR (64 full-schema samples), of CAV (majority voting), or of both, which gives majority voting as in SLM-SQL. Each method improves on its own, and each still adds accuracy when the other is present: CAV adds 7.24, 6.06, and 4.89 points on top of SFR, and SFR adds 1.63, 1.37, and 0.33 points on top of CAV.
+
+\subsubsection*{Weight of the second round.}
+Giving the pruned-schema candidates twice the weight of the full-schema ones ($w=2$) changes the accuracy of CAV-SFR by at most 0.20 points. We also select $w$ from $\{0.5, 0.75, 1, 1.5, 2\}$ by five-fold cross-validation: $w$ is chosen on four folds and evaluated on the fifth, and the random split into folds is repeated 200 times. This gives a mean of 62.43, 64.49, and 67.45 EX, with 95\% ranges of $[62.19, 62.52]$, $[64.28, 64.60]$, and $[67.28, 67.60]$ over the repetitions. Neither alternative is reliably better than $w=1$, so we keep this tuning-free choice.
+
+\subsubsection*{Interaction with the merge model.}
+The CSC merge model adds 4.43 to 4.56 points on top of majority voting, but only $+0.46$, $+0.07$, and $-0.07$ points on top of CAV-SFR, and none of these changes is significant ($p=0.065$, 1.0, and 1.0). CAV-SFR thus obtains, without a second model, the improvement that the merge step brings to majority voting.
+
+\subsubsection*{Remaining gap.}
+The oracle accuracy, the share of questions with at least one correct candidate in the pool, is 79.01, 81.36, and 83.31 for the $32+32$ pool of the 0.6B, 1.3B, and 1.5B models, and 77.64, 80.51, and 83.25 for the pool of 64 full-schema samples. CAV-SFR stays 15.6 to 16.7 points below the oracle of its $32+32$ pool, and CAV stays 15.9 to 17.2 points below the oracle of the 64 full-schema pool, so candidate selection remains the main bottleneck for SLMs.
+
+\subsubsection*{Number of samples.}
+Figure~\ref{fig:samples} shows how EX depends on the number of samples per question. For $N<64$, we keep a random subset of $N$ of the 64 full-schema samples in generation order and average over 100 such subsets, so no new samples are generated; the standard deviation over the subsets is at most 0.73 points. CAV improves on majority voting at every $N$ for all three models, and the improvement grows with $N$: it is 3.5 to 3.8 points at $N=4$ and 5.1 to 6.9 points at $N=64$. With only 8 samples, CAV is already more accurate than majority voting with 64 samples for every model (56.11, 59.14, and 64.39 against 53.85, 56.71, and 62.26). From 16 to 64 samples, majority voting gains only 0.8 to 1.5 points, whereas the oracle gains 6.2 to 7.9 points: the additional samples bring correct candidates for more questions, but these candidates are usually outvoted. CAV selects more of them and gains 1.3 to 2.3 points over the same range.
+
+
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.75\textwidth]{fig2.pdf}
+\caption{EX on the BIRD development set against the number of samples per question $N$, for majority voting (SC, dashed) and CAV (solid). For $N<64$, each point is the mean over 100 random subsets of the 64 full-schema samples; the standard deviation over the subsets is at most 0.73 points. Stars mark CAV-SFR, which uses 32 full-schema and 32 pruned-schema samples. Because the candidates were re-executed for this figure, the values at $N=64$ may differ from Table~\ref{tab:ablation} by at most one question (0.07 points).}\label{fig:samples}
+\end{figure}
+
+\subsection{Analysis of the Consistency Checks}\label{sec:checks}
+
+To study each check in isolation, we use the candidate pools of SLM-SQL-1.5B from the main results: the 64 full-schema samples of each of the 1,534 BIRD development questions, on which majority voting reaches 62.26 EX (Table~\ref{tab:bird}), and the 16 samples of each of the 1,034 Spider development questions, on which it reaches 79.69 EX (Table~\ref{tab:spider}). Table~\ref{tab:checks} reports, for each check, the share of candidates it flags, its precision (the share of flagged candidates that are wrong), the share of wrong and of correct candidates it flags, and the accuracy of CAV when only this check is used. The last row uses all three checks, that is, it flags a candidate when at least one check fires, and its EX is that of CAV in Tables~\ref{tab:bird} and~\ref{tab:spider}.
+
+On BIRD, the three checks are precise: 99.3\%, 97.2\%, and 83.6\% of the flagged candidates are wrong. Each of them flags 14\% to 24\% of the wrong candidates but at most 2.2\% of the correct ones, so they rarely remove a correct answer from the vote. Used alone, \Degenerate, \Ungrounded, and \BadJoin\ raise majority voting by 4.4, 2.3, and 1.3 points, and together by 5.1 points, more than any single check. Together they flag 37.3\% of the wrong candidates, far more than the 24.0\% of the best single check, so the checks detect largely different errors.
+
+On Spider, \BadJoin\ remains precise (95.4\%), but \Degenerate\ (48.0\%) and \Ungrounded\ (43.2\%) are not: they flag 5.5\% and 4.0\% of the correct candidates. These false alarms come from a small group of questions. For 77 of the 1,034 Spider questions (7.4\%), the gold query returns an empty result or only zeros and NULLs, often because the question asks about a value that does not occur in the small database, such as the number of flights from an airport that is not listed. A candidate that follows such a question faithfully returns the same degenerate result, or uses the missing value as a literal, and is flagged. All 679 correct candidates flagged by \Degenerate\ and 495 of the 499 flagged by \Ungrounded\ belong to these 77 questions. On BIRD, by contrast, no gold query returns an empty result and only one returns only zeros and NULLs, so the same checks seldom flag a correct candidate. On Spider, CAV thus removes correct candidates from a few questions while it removes wrong candidates from others, which explains the small and inconsistent changes in Table~\ref{tab:spider}.
+
+\begin{table}[t]
+\caption{Behavior of each check on the candidate pools of SLM-SQL-1.5B, in percent: 64 samples for each of the 1,534 BIRD development questions and 16 samples for each of the 1,034 Spider development questions (majority voting: 62.26 and 79.69 EX). Flagged: share of all candidates that the check flags; Prec.: share of flagged candidates that are wrong; Wrong and Correct: share of wrong and of correct candidates that the check flags; EX: accuracy of CAV when it uses only this check. Within each benchmark and in every column except Flagged, the best value is in \textbf{bold} and the second-best is \underline{underlined}; lower is better for Correct and higher is better for the other columns.}\label{tab:checks}
+\setlength{\tabcolsep}{3pt}
+\begin{tabular*}{\textwidth}{@{\extracolsep\fill}lcccccccccc}
+\toprule
+ & \multicolumn{5}{c}{BIRD} & \multicolumn{5}{c}{Spider} \\
+\cmidrule{2-6}\cmidrule{7-11}
+Check & Flagged & Prec. & Wrong & Correct & EX & Flagged & Prec. & Wrong & Correct & EX \\
+\midrule
+\Degenerate & 10.2 & \textbf{99.3} & \underline{24.0} & \textbf{0.1} & \underline{66.62} & 8.1 & 48.0 & \underline{17.0} & 5.5 & 79.88 \\
+\Ungrounded & 6.1 & \underline{97.2} & 14.0 & \underline{0.3} & 64.60 & 5.5 & 43.2 & 10.3 & \underline{4.0} & \textbf{80.46} \\
+\BadJoin & 7.8 & 83.6 & 15.4 & 2.2 & 63.56 & 2.0 & \textbf{95.4} & 8.5 & \textbf{0.1} & 79.98 \\
+\midrule
+All three (CAV) & 17.3 & 91.2 & \textbf{37.3} & 2.6 & \textbf{67.34} & 11.7 & \underline{49.9} & \textbf{25.5} & 7.6 & \underline{80.37} \\
+\botrule
+\end{tabular*}
+\end{table}
+
+\subsection{Analysis of Schema-Feedback Regeneration}\label{sec:sfr-analysis}
+
+For SLM-SQL-1.5B on BIRD, the pruned schema keeps on average 21\% of the columns of the full schema, and the second-round prompt is about 34\% as long as the first-round prompt. The pruned schema still contains every column used by the gold query for 91.8\% of the questions. On the shorter prompt, the model is more accurate: 54.1\% of the second-round samples are correct, against 51.3\% of the first-round samples. Replacing half of the full-schema samples with pruned-schema samples also raises the oracle accuracy of the pool for every model (Table~\ref{tab:ablation}), from 77.64 to 79.01, from 80.51 to 81.36, and from 83.25 to 83.31. For the 8.2\% of questions whose pruned schema misses a needed column, the 32 first-round candidates, generated from the full schema, remain in the pool, so these questions can still be answered. The gain in per-sample accuracy is moderate, which is why SFR brings most of its benefit when CAV prevents the remaining repeated errors from winning the vote.
+
+\subsection{Qualitative Analysis}\label{sec:qualitative}
+
+\begin{table}[t]
+\caption{Case studies on BIRD dev with SLM-SQL-1.5B. Votes count the candidates of the CAV-SFR pool (32 full-schema and 32 pruned-schema samples) in each result cluster; for case (c) they are split into first-round and second-round candidates. SQL is abbreviated, and the last column states whether the cluster matches the gold result.}\label{tab:cases}
+\footnotesize
+\begin{tabular*}{\textwidth}{@{\extracolsep\fill}p{0.58\textwidth}ccc}
+\toprule
+Representative SQL of the cluster & Votes & Flags & Correct \\
+\midrule
+\multicolumn{4}{p{0.95\textwidth}}{\textbf{(a)} \texttt{bird\_1139}, challenging. \textit{What was the final score for the match on September 24, 2008, in the Belgian Jupiler League between the home team and the away team?} Evidence: \ldots\ in the Belgian Jupiler League refers to \texttt{League.name = 'Belgium Jupiler League'} \ldots} \\[2pt]
+\raggedright\ttfamily SELECT match.home\_team\_goal, match.away\_team\_goal FROM Match AS match INNER JOIN League AS league ON match.league\_id = league.id WHERE match.date LIKE '2008-09-24\%' AND league.name = 'Belgian Jupiler League' & 50 & \shortstack{\Degenerate,\\\Ungrounded} & No \\[2pt]
+\raggedright\ttfamily ... WHERE M.date LIKE '2008-09-24\%' AND L.name = 'Belgium Jupiler League' & 14 & -- & Yes \\
+\midrule
+\multicolumn{4}{p{0.95\textwidth}}{\textbf{(b)} \texttt{bird\_184}, simple. \textit{How many female customers have a junior credit card?} Evidence: Female refers to \texttt{gender = 'F'}} \\[2pt]
+\raggedright\ttfamily SELECT COUNT(*) FROM client AS c INNER JOIN card AS card ON c.client\_id = card.disp\_id WHERE c.gender = 'F' AND card.type = 'junior' & 34 & \BadJoin & No \\[2pt]
+\raggedright\ttfamily SELECT COUNT(*) FROM client AS c INNER JOIN disp AS d ON c.client\_id = d.client\_id INNER JOIN card AS ca ON d.disp\_id = ca.disp\_id WHERE ca.type = 'junior' AND c.gender = 'F' & 15 & -- & Yes \\
+\midrule
+\multicolumn{4}{p{0.95\textwidth}}{\textbf{(c)} \texttt{bird\_863}, simple. \textit{Show me the season page of year when the race No.\ 901 took place.} Evidence: race number refers to \texttt{raceId}} \\[2pt]
+\raggedright\ttfamily SELECT seasons.year FROM races INNER JOIN seasons ON races.year = seasons.year WHERE races.raceId = 901 & $24+0$ & -- & No \\[2pt]
+\raggedright\ttfamily SELECT T2.url FROM races AS T1 INNER JOIN seasons AS T2 ON T1.year = T2.year WHERE T1.raceId = 901 & $6+22$ & -- & Yes \\
+\botrule
+\end{tabular*}
+\footnotetext{Majority voting over 64 full-schema samples returns a wrong result in all three cases; CAV-SFR selects the second cluster of each case.}
+\end{table}
+
+Table~\ref{tab:cases} presents three questions from BIRD dev, answered by SLM-SQL-1.5B; for each, it shows the two most important result clusters in the final pool of CAV-SFR.
+
+In case (a), the evidence states that the league is stored as \texttt{'Belgium Jupiler League'}, yet the largest cluster, with 50 votes, consists of queries that return no rows. In 48 of them the model copies the wording of the question and filters on \texttt{'Belgian Jupiler League'}, and the other two use the correct name but compare the date with an exact equality, which matches no stored timestamp. Majority voting selects this empty result. CAV flags all 50 candidates as \Degenerate, and the 48 that use the wrong name also as \Ungrounded, because their literal does not occur in \texttt{League.name}; it then selects the unflagged 14-vote cluster, which is correct.
+
+In case (b), 34 candidates join \texttt{client.client\_id} directly with \texttt{card.disp\_id}. Both are key columns, but no foreign key links them, since a card belongs to a disposition, which in turn belongs to a client. CAV flags them as \BadJoin\ and selects the 15-vote cluster that joins through the \texttt{disp} table, as the gold query does. This case also shows the effect of SFR: only 2 of the 32 first-round candidates are correct, against 13 of the 32 second-round candidates.
+
+Case (c) illustrates SFR. On the full schema, only 6 of the 32 first-round candidates return the season URL, while 24 return the year itself, a mistake that CAV cannot detect because the query is consistent with the database. The other 32 full-schema samples contain no correct candidate, and 31 of them also return the year, so over all 64 full-schema samples majority voting selects the wrong cluster as well, with 55 votes against 6. The pruned schema keeps only 11 columns, including \texttt{seasons.url}, and 22 of the 32 second-round candidates are correct. The merged pool then gives 28 votes to the correct result and 24 to the wrong one, so CAV-SFR answers correctly.
+
+
+\subsection{Computational Cost}\label{sec:cost}
+
+Table~\ref{tab:cost} gives the measured time of each stage per BIRD question. Generation and merge times come from the logs of our runs: vLLM processes the questions in chunks on one T4 GPU, and the time of each chunk is divided among its questions. The checks of CAV are timed in a single CPU process over the 64 full-schema candidates of 200 randomly chosen questions per model; the time to execute the candidates is not included, because majority voting needs it as well. Each model was run in a separate session, so the times are best compared within a column.
+
+CAV needs no model call: it parses each candidate, inspects the declared keys, and issues at most one lookup per literal. Its checks take 1.7 to 2.1~ms per executable candidate, or 0.09 to 0.11~s per question, less than 0.3\% of the generation time. The merge revision of CSC adds 2.4 to 4.1~s per question, 4 to 11\% of the generation time, and it also needs a second model in GPU memory.
+
+The second round of SFR draws 32 samples on the pruned schema and takes 10.6 to 20.4~s per question, 25 to 33\% of the 64-sample time, because its prompt is much shorter. Our runs drew the 32 first-round samples as part of the 64-sample request, so we did not time the first round on its own. Since it uses the same prompt with half as many samples, its time lies between half and all of the 64-sample time. At half, the two rounds of SFR take 37.9, 51.4, and 29.4~s per question, 17 to 25\% less than 64 full-schema samples; at the upper bound, they take 25 to 33\% more. The cost of SFR is also one of latency: the second round can start only after the first-round candidates have been executed and the schema pruned, so the two generation passes run one after the other.
+
+\begin{table}[t]
+\caption{Measured time per BIRD development question, in seconds, averaged over the 1,534 questions (the checks over 200 randomly chosen questions). Generation and merge revision run on one T4 GPU, and the checks run in one CPU process. The merge model of CSC has 0.5B parameters for the 0.6B and 1.3B models and 1.5B parameters for the 1.5B model.}\label{tab:cost}
+\begin{tabular*}{\textwidth}{@{\extracolsep\fill}llccc}
+\toprule
+Stage & Used by & 0.6B & 1.3B & 1.5B \\
+\midrule
+64 full-schema samples & SC, CAV, CSC & 50.5 & 61.9 & 37.6 \\
+32 pruned-schema samples & SFR (round 2) & 12.6 & 20.4 & 10.6 \\
+Merge revision & CSC & 2.5 & 2.4 & 4.1 \\
+Checks, 64 candidates & CAV & 0.09 & 0.11 & 0.10 \\
+\botrule
+\end{tabular*}
+\end{table}
+%%=========================================================================
+\section{Conclusion and Future Work}\label{sec:conclusion}
+
+In this paper, we presented CAV-SFR, a training-free framework that improves both how SLM-based Text-to-SQL systems generate candidate queries and how they select the final one. Constraint-Aware Voting (CAV) checks each candidate against the database for an empty or all-NULL result, a filter value that does not occur in its column, and a join on keys that no foreign key links, and it lets only the least-flagged candidates vote. Schema-Feedback Regeneration (SFR) prunes the schema to the tables and columns used by a first round of candidates and spends the second half of the same sampling budget on this shorter schema, which yields more accurate samples. The two methods are complementary: SFR adds correct candidates to the pool, and CAV prevents a repeated error from outvoting them. On the BIRD development set, CAV-SFR raises the accuracy of majority voting by 5.4 to 8.5 EX points for SLM-SQL models with 0.6B, 1.3B, and 1.5B parameters, outperforms the corrective self-consistency pipeline by 3.4 to 4.0 points for the two smaller models, and is on par with it for the largest one, without any additional trained model; on Spider, its effect stays within 1.6 points.
+
+Our study has several limitations. Each configuration was run once with a single random seed; we estimated the variation due to sampling from disjoint halves of the candidate pool, but repeated runs with several seeds would measure it more directly, and for the 1.5B model the advantage over the merge-revision pipeline (0.98 points) is not statistically significant. The checks of CAV are tailored to large databases with noisy values such as those of BIRD: on Spider, where 7.4\% of the gold queries return an empty result or only zeros and NULLs, often because the question asks about a value absent from the database, \Degenerate\ and \Ungrounded\ lose much of their precision and the gains stay within the variation due to sampling. SFR misses a required column for 8.2\% of the questions, which then depend on the first-round candidates alone, and its second round must wait for the first, which increases latency. We have evaluated both methods only on SQLite databases, and neither of them can help when no correct candidate is generated, which still leaves a gap of about 16 points to the oracle accuracy of the pool. In future work, we plan to replace the fixed least-flagged rule with check weights estimated per database, to add checks for other frequent errors such as wrong aggregation or missing \sqlkw{DISTINCT}, to make CAV aware of whether an empty result is plausible for a question, to explore iterative schema pruning with more than two rounds, and to extend the framework to other SQL dialects and database systems.
 
 \backmatter
 
-\input{sections/06-declarations}
+\bmhead{Declarations}
 
-%% Tối thiểu 20 tài liệu, phần lớn trong 5 năm gần đây, hạn chế arXiv.
+\begin{itemize}
+\item \textbf{Funding.} No funding was received to assist with the preparation of this manuscript.
+\item \textbf{Competing interests.} The authors have no competing interests to declare that are relevant to the content of this article.
+\item \textbf{Ethics approval and consent to participate.} Not applicable. This study uses only publicly available benchmarks and involves no human participants or personal data.
+\item \textbf{Consent for publication.} Not applicable.
+\item \textbf{Data availability.} The BIRD and Spider benchmarks used in this study are publicly available at \url{https://bird-bench.github.io/} and \url{https://yale-lily.github.io/spider}, respectively. The SLM-SQL checkpoints (\texttt{cycloneboy/SLM-SQL-0.6B}, \texttt{cycloneboy/SLM-SQL-1.3B}, and \texttt{cycloneboy/SLM-SQL-1.5B}) and the CSC-SQL merge models (\texttt{cycloneboy/CscSQL-Merge-Qwen2.5-Coder-0.5B-Instruct} and \texttt{cycloneboy/CscSQL-Merge-Qwen2.5-Coder-1.5B-Instruct}) are publicly available on the Hugging Face Hub. The candidate pools and per-question predictions generated in this study are available from the corresponding author on reasonable request.
+\item \textbf{Code availability.} The code used to generate, check, and select the candidate queries is publicly available at \url{https://github.com/mairiiscodin/SLM-PRJ}.
+\item \textbf{Author contributions.} M.N.T., C.X.L., and V.M.N. contributed equally to this work. M.N.T. and C.X.L. led the research: they conceived the study and designed the two methods, Constraint-Aware Voting and Schema-Feedback Regeneration (Conceptualization, Methodology), implemented the candidate generation, checking, and selection code (Software), and analyzed the results (Formal analysis). V.M.N. designed the evaluation protocol and the paired significance tests (Methodology, Validation), ran the experiments and collected the measurements on BIRD and Spider (Investigation, Data curation), and prepared the tables, figures, and documentation (Visualization). M.N.T., C.X.L., and V.M.N. wrote the manuscript (Writing -- original draft). C.M.H. supervised the project (Supervision, Project administration). All authors reviewed and edited the manuscript (Writing -- review \& editing) and read and approved the final manuscript.
+\end{itemize}
+
 \bibliography{references}
 
 \end{document}

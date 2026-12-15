@@ -81,16 +81,15 @@ CAV-SFR generates candidates with SFR (32 + 32 samples on BIRD and 8 + 8 on Spid
 
 ![Table 6. BIRD dev ablation of CAV-SFR showing EX and changes from the default configuration](docs/images/bird-dev-ablation.png)
 
-The bold row is the default CAV-SFR configuration with `w = 1`. Each `ΔEX` column reports the change relative to that row.
+The first row is the default CAV-SFR configuration with `w = 1`. Each `ΔEX` column reports the change relative to that row.
 
 - **The first block** uses 32 full-schema samples and 32 pruned-schema samples. It shows the effect of changing the second-round vote weight and applying the CSC merge model.
 - **The second block** removes SFR, CAV, or both. Configurations without SFR use 64 full-schema samples.
-- **Oracle rows** measure the share of questions with at least one correct SQL candidate in the pool.
 
 - **CAV and SFR are complementary.** Adding CAV to SFR gains 7.24 / 6.06 / 4.89 points. Adding SFR to CAV gains 1.63 / 1.37 / 0.33 points.
 - **The vote weight has a small effect.** At `w = 2`, the largest absolute change shown is 0.20 points. Cross-validation yields 62.43 / 64.49 / 67.45. The default `w = 1` gives a stable choice across checkpoints.
 - **CSC adds little after CAV-SFR.** After majority voting, the merge model adds about 4.4–4.6 points. After CAV-SFR, it changes EX by +0.46 / +0.07 / −0.07 points. The McNemar p-values are 0.065 / 1.0 / 1.0, all above 0.05.
-- **Candidate selection remains the bottleneck.** SFR raises oracle accuracy from 77.64 to 79.01, 80.51 to 81.36, and 83.25 to 83.31. The best variants without a merge model remain 15.6–16.7 points below the oracle.
+- **Candidate selection remains the bottleneck.** The oracle accuracy is the share of questions with at least one correct SQL candidate in the pool. SFR raises it from 77.64 to 79.01, 80.51 to 81.36, and 83.25 to 83.31. The best variants without a merge model remain 15.6–16.7 points below the oracle.
 
 ### 3.3 Results by Difficulty (BIRD Dev)
 
